@@ -46,6 +46,21 @@
     const h = $('.hero'); if (!h) return; const H = $('.top').offsetHeight + h.offsetHeight, lim = { hoy: 192, mes: 108 }[view] || 84;
     scene.style.height = H + 'px'; scene.style.setProperty('--up', Math.max(30, H - lim - 58 - 88) + 'px');
   }
+  // Parallax: cada capa se mueve según su distancia. T es el destino y P la posición suavizada.
+  const LAY = [['.sun', .03, .45], ['.birds', .05, .5], ['.cloud', .06, .62], ['.cloud.b', .04, .7], ['.haze', .06, .37], ['.far', .12, .27], ['.mid', .21, .15], ['.chapel', .21, .15], ['.near', .32, 0], ['.pines.l', .55, -.06], ['.pines.r', .55, -.06]].map(([c, x, y]) => [$('#scene ' + c), x, y]);
+  const T = { x: 0, t: 0, v: 0 }, P = { x: 0, t: 0, v: 0, y: 0 }; let raf = 0, t0 = 0;
+  function move() { if (!raf && !calm.matches) { t0 = performance.now(); raf = requestAnimationFrame(frame); } }
+  function frame() {
+    const n = performance.now(), dt = Math.max(8, Math.min(100, n - t0)); t0 = n; raf = 0; const y = Math.max(0, Math.min(scrollY, 700)); let more = false;
+    for (const [k, to, e] of [['x', T.x, 110], ['t', T.t, 170], ['v', T.v, 170], ['y', y, 45]]) { P[k] += (to - P[k]) * (1 - Math.exp(-dt / e)); if (Math.abs(to - P[k]) < .2) P[k] = to; else more = true; }
+    const X = lim(P.x + P.t, 165); for (const [e, kx, ky] of LAY) e.style.translate = `${(X * kx).toFixed(2)}px ${(P.y * ky + P.v * kx).toFixed(2)}px`;
+    if (more) raf = requestAnimationFrame(frame);
+  }
+  const lim = (n, m) => Math.max(-m, Math.min(m, n));
+  addEventListener('scroll', move, { passive: true });
+  addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { T.t = (.5 - e.clientX / innerWidth) * 110; T.v = (.5 - e.clientY / innerHeight) * 30; move(); } }, { passive: true });
+  // Al inclinar el celular: el punto de reposo se adapta a cómo se sostiene.
+  let g0, b0; addEventListener('deviceorientation', e => { if (e.gamma == null || Math.abs(e.beta) > 80) return; g0 ??= e.gamma; b0 ??= e.beta; g0 += (e.gamma - g0) * .01; b0 += (e.beta - b0) * .01; T.t = lim((e.gamma - g0) * 5, 110); T.v = lim((e.beta - b0) * 2, 40); move(); });
   const sceneDay = () => view === 'hoy' || view === 'mes' ? day : today();
   const rg = (d, n) => { const p = pct(d); return `<span class="rg ${p === 100 ? 'sol' : ''}" style="--p:${p}">${n}</span>`; };
   const REFP = /^(?:(o|[^:]+:) )?(Mt|Mc|Lc|Jn) (.+)$/;
@@ -118,7 +133,7 @@
   let et; function go(v, d, dir) {
     const from = day; dir ??= v === view && d ? Math.sign(diff(from, d)) : 0; view = v; if (d) day = d; render(); scrollTo(0, 0);
     app.classList.add('enter'); clearTimeout(et); et = setTimeout(() => app.classList.remove('enter'), 1100);
-    if (!calm.matches && dir) for (const [c, k] of [['.far', 26], ['.mid', 60], ['.chapel', 60], ['.near', 100]]) $(c).animate([{ translate: `${dir * k * .35}px` }, { translate: '0px' }], { duration: 650, easing: 'cubic-bezier(.2,.9,.25,1)' });
+    if (dir) P.x = dir * 150; P.y = 0; move();
     if (!calm.matches) app.animate([{ transform: dir ? `translateX(${dir * 70}px)` : 'translateY(10px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.9,.25,1)' });
   }
   // Marcar sin redibujar la pantalla, para que se vea el movimiento.
@@ -242,8 +257,8 @@
   $('#sync').onclick = () => token && !bad ? sync() : go('aju');
   // Deslizar: la pantalla sigue el dedo y cambia de día o de mes.
   let x0, y0, drag = 0; app.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; drag = e.touches.length > 1 || e.target.matches('input') || !['hoy', 'mes'].includes(view) ? -1 : 0; }, { passive: true });
-  app.addEventListener('touchmove', e => { if (drag < 0) return; const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0; if (!drag) { if (Math.abs(dy) > 12) return drag = -1; if (Math.abs(dx) < 14) return; drag = 1; } if (!calm.matches) { app.style.transform = `translateX(${dx * .55}px)`; app.style.opacity = 1 - Math.min(.5, Math.abs(dx) / 500); scene.style.setProperty('--dx', dx + 'px'); } }, { passive: true });
-  const drop = e => { const dx = (e.changedTouches[0]?.clientX ?? x0) - x0, tr = app.style.transform; app.style.transform = app.style.opacity = ''; scene.style.setProperty('--dx', '0px'); if (drag !== 1) return; drag = 0;
+  app.addEventListener('touchmove', e => { if (drag < 0) return; const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0; if (!drag) { if (Math.abs(dy) > 12) return drag = -1; if (Math.abs(dx) < 14) return; drag = 1; } if (!calm.matches) { app.style.transform = `translateX(${dx * .55}px)`; app.style.opacity = 1 - Math.min(.5, Math.abs(dx) / 500); T.x = Math.max(-150, Math.min(150, dx)); move(); } }, { passive: true });
+  const drop = e => { const dx = (e.changedTouches[0]?.clientX ?? x0) - x0, tr = app.style.transform; app.style.transform = app.style.opacity = ''; T.x = 0; move(); if (drag !== 1) return; drag = 0;
     if (e.type === 'touchend' && Math.abs(dx) > 64) { const n = dx < 0 ? 1 : -1; if (view === 'hoy') go('hoy', add(day, n)); else app.querySelector(`[data-mon="${n}"]`).click(); } else if (tr) app.animate([{ transform: tr }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.3,1.5,.5,1)' }); };
   app.addEventListener('touchend', drop, { passive: true }); app.addEventListener('touchcancel', drop, { passive: true });
   addEventListener('resize', layout); document.fonts?.ready.then(layout);
