@@ -1,4 +1,4 @@
-const C = 'jgg-v1', F = ['./', 'index.html', 'style.css', 'core.js', 'app.js', 'evangelios-2027.js', 'manifest.webmanifest', 'icon-192.png'];
+const C = 'jgg-v2', F = ['./', 'index.html', 'style.css', 'core.js', 'app.js', 'evangelios-2027.js', 'manifest.webmanifest', 'icon-192.png', 'fonts/marcellus.woff2', 'fonts/figtree.woff2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(F))); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('jgg-') && x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
