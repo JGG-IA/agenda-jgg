@@ -5,7 +5,16 @@
   const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
   const add = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
   const diff = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
-  function occurs(it, day) {
+  // Un evento puede durar varios días: `to` es el último. startOf da el día en que empezó el que cubre `day`.
+  const span = it => it.to && it.to > it.date ? diff(it.date, it.to) : 0;
+  function startOf(it, day) {
+    const n = span(it);
+    if (n && !it.rep) return !it.del && day >= it.date && day <= it.to ? it.date : null;
+    for (let k = 0; k <= n; k++) { const d = k ? add(day, -k) : day; if (starts(it, d)) return d; }
+    return null;
+  }
+  const occurs = (it, day) => !!startOf(it, day);
+  function starts(it, day) {
     if (it.del || day < it.date) return false;
     if (it.skip && it.skip[day]) return false;
     if (!it.rep) return day === it.date;
@@ -45,8 +54,8 @@
     const RR = { daily: 'DAILY', weekdays: 'WEEKLY;BYDAY=MO,TU,WE,TH,FR', weekly: 'WEEKLY', monthly: 'MONTHLY', yearly: 'YEARLY' };
     const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//AGENDA JGG//ES', 'BEGIN:VEVENT', 'UID:' + it.id + '@agenda-jgg',
       'DTSTAMP:' + new Date().toISOString().replace(/[-:]|\.\d+/g, ''), 'SUMMARY:' + e(it.title)];
-    if (it.start) { L.push('DTSTART:' + dt(it.date, it.start)); if (it.end) L.push('DTEND:' + dt(it.date, it.end)); }
-    else L.push('DTSTART;VALUE=DATE:' + it.date.replace(/-/g, ''));
+    if (it.start) { L.push('DTSTART:' + dt(it.date, it.start)); if (it.end) L.push('DTEND:' + dt(it.to || it.date, it.end)); }
+    else L.push('DTSTART;VALUE=DATE:' + it.date.replace(/-/g, ''), 'DTEND;VALUE=DATE:' + add(it.to || it.date, 1).replace(/-/g, ''));
     if (it.rep) L.push('RRULE:FREQ=' + RR[it.rep] + (it.until ? ';UNTIL=' + it.until.replace(/-/g, '') + (it.start ? 'T235959' : '') : ''));
     for (const d of Object.keys(it.skip || {})) L.push(it.start ? 'EXDATE:' + dt(d, it.start) : 'EXDATE;VALUE=DATE:' + d.replace(/-/g, ''));
     if (it.place) L.push('LOCATION:' + e(it.place));
@@ -54,6 +63,6 @@
     L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + e(it.title), 'TRIGGER:-PT15M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR');
     return L.join('\r\n') + '\r\n';
   }
-  const api = { iso, parse, add, diff, occurs, empty, merge, same, refQuery, refLong, ics };
+  const api = { iso, parse, add, diff, span, startOf, occurs, empty, merge, same, refQuery, refLong, ics };
   if (typeof module !== 'undefined') module.exports = api; else g.Core = api;
 })(typeof window !== 'undefined' ? window : globalThis);
