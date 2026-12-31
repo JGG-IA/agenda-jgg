@@ -1,0 +1,9 @@
+const t = require('node:test'), a = require('node:assert'), C = require('./core.js');
+global.window = {}; require('./evangelios-2027.js'); const E = window.EVANGELIOS_2027;
+t('365 días, todos con cita', () => { let n = 0; for (let d = '2027-01-01'; d <= '2027-12-31'; d = C.add(d, 1)) { const g = E[d.slice(5).replace('-', '')]; a.ok(g && g.g.some(C.refQuery), d); n++; } a.equal(n, 365); a.equal(Object.keys(E).length, 365); });
+t('19 festivos', () => a.equal(Object.values(E).filter(x => x.f).length, 19));
+t('citas a consulta', () => { a.equal(C.refQuery('Mt 9,35–10,1.6-8'), 'Mateo 9:35-10:1,6-8'); a.equal(C.refQuery('Jn 20,1a.2-8'), 'Juan 20:1,2-8'); a.equal(C.refQuery('Pasión: Mc 14,1–15,47'), 'Marcos 14:1-15:47'); a.equal(C.refQuery('A elección,'), null); });
+t('repeticiones', () => { const T = { date: '2027-01-01', rep: 'daily', until: '2027-01-30' }; let n = 0; for (let d = '2026-12-25'; d < '2027-03-01'; d = C.add(d, 1)) n += C.occurs(T, d); a.equal(n, 30);
+  a.ok(!C.occurs({ ...T, skip: { '2027-01-05': 1 } }, '2027-01-05')); a.ok(C.occurs({ date: '2027-01-04', rep: 'weekly' }, '2027-01-11')); a.ok(!C.occurs({ date: '2027-01-04', rep: 'weekdays' }, '2027-01-09')); a.ok(!C.occurs({ date: '2027-01-04' }, '2027-01-05')); });
+t('fusión: gana lo más reciente y no se pierde nada', () => { const A = { items: { x: { u: 1, n: 'a' }, y: { u: 5 } }, done: { k: { v: true, u: 9 } } }, B = { items: { x: { u: 2, n: 'b' }, z: { u: 1 } }, done: { k: { v: false, u: 3 } } }; const m = C.merge(A, B); a.equal(m.items.x.n, 'b'); a.ok(m.items.y && m.items.z); a.equal(m.done.k.v, true); a.ok(C.same(m, C.merge(B, A))); });
+t('ics', () => { const s = C.ics({ id: '1', title: 'A, B', date: '2027-01-04', start: '09:00', end: '10:00', rep: 'weekly', until: '2027-02-01' }); a.match(s, /DTSTART:20270104T090000/); a.match(s, /SUMMARY:A\\, B/); a.match(s, /RRULE:FREQ=WEEKLY;UNTIL=20270201T235959/); });
