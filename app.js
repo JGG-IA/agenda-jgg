@@ -16,7 +16,7 @@
   const today = () => iso(new Date());
   const gospel = d => d === '2026-12-31' ? { c: 'W', n: 'Día VII de la Octava de Navidad', o: ['San Silvestre I'], g: ['Jn 1,1-18'] } : d.startsWith('2027-') ? EVANGELIOS_2027[d.slice(5).replace('-', '')] : null;
   const nice = d => { const x = parse(d); return `${DS[x.getDay()]} ${x.getDate()} de ${MES[x.getMonth()]}`; };
-  const h12 = t => { if (!t) return ''; const [h, m] = t.split(':'); return `${h % 12 || 12}:${m} ${h < 12 ? 'a. m.' : 'p. m.'}`; };
+  const h12 = t => { if (!t) return ''; const [h, m] = t.split(':'); return `${h % 12 || 12}:${m}\u00a0${h < 12 ? 'a.\u00a0m.' : 'p.\u00a0m.'}`; };
   const of = (d, t) => Object.values(db.items).filter(i => i.t === t && occurs(i, d)).sort((a, b) => t === 'meet' ? (a.start || '').localeCompare(b.start || '') : (a.start || '99').localeCompare(b.start || '99') || (a.ord ?? 1e15) - (b.ord ?? 1e15) || a.title.localeCompare(b.title));
   const isDone = (i, d) => !!db.done[i.id + '|' + d]?.v;
   const stamp = prev => Math.max(Date.now(), (prev?.u || 0) + 1);
@@ -26,7 +26,7 @@
   let tt; const toast = m => { const t = $('#toast'); t.textContent = m; t.className = 'on'; clearTimeout(tt); tt = setTimeout(() => t.className = '', 2600); };
 
   /* ---------- Vistas ---------- */
-  const JEWEL = ['#ff7a70', '#62b0ff', '#55dd9f', '#ffcd4a', '#c199ff', '#46d9d3', '#ffa562', '#ff94c6'];
+  const JEWEL = ['#ffc65c', '#fff3c4', '#ff9d6e', '#ffb627', '#f7a8bd'];
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const cap = s => s[0].toUpperCase() + s.slice(1);
   const mins = t => { const [h, m] = t.split(':'); return h * 60 + +m; };
@@ -39,17 +39,15 @@
     const x = new Date(), now = x.getHours() * 60 + x.getMinutes(), a = mins(i.start), b = i.end ? mins(i.end) : a;
     return now >= a && now < b ? 'Ahora' : a > now ? (a - now < 60 ? `En ${a - now} min` : `En ${Math.floor((a - now) / 60)} h${(a - now) % 60 ? ` ${(a - now) % 60} min` : ''}`) : '';
   }
-  // Rosetón: un pétalo por tarea; se enciende al realizarla.
-  function rose(d) {
-    const T = of(d, 'task'), done = T.filter(i => isDone(i, d)).length, n = Math.max(1, Math.min(12, T.length)) === 1 && !T.length ? 8 : Math.min(12, T.length), N = Math.max(n, 3);
-    const w = Math.min(25, 62 * Math.tan(Math.PI / N) * .98) * 1.22; let p = '', r = '';
-    for (let k = 0; k < N; k++) {
-      const on = T.length > 12 ? k < Math.floor(done / T.length * N) : T[k] && isDone(T[k], d), a = 360 / N;
-      if (k < T.length || !T.length) p += `<g transform="rotate(${k * a})"><path class="pt ${on ? 'on' : ''}" data-k="${k}" style="--j:${jewel(k)};--n:${k}" d="M0-31C${w}-46 ${w}-72 0-94C${-w}-72 ${-w}-46 0-31Z"/></g>`;
-      r += `<circle class="rd" r="${N > 9 ? 5 : 8}" cy="-84" transform="rotate(${(k + .5) * a})"/>`;
-    }
-    return `<div class="rose ${T.length && done === T.length ? 'full' : ''}" role="img" aria-label="${T.length ? `${done} de ${T.length} tareas realizadas` : 'Sin tareas'}"><svg viewBox="-108 -108 216 216"><circle class="rim" r="105"/><circle class="rim2" r="99"/>${r}${p}<circle class="ct" r="27"/><text y="8">${T.length ? `${done}/${T.length}` : '✢'}</text></svg></div>`;
+  // Paisaje: la altura del sol es la parte de tareas realizadas.
+  const scene = $('#scene');
+  function sun(d) { const p = pct(d); scene.style.setProperty('--p', p / 100); scene.classList.toggle('full', p === 100); }
+  function layout() {
+    const h = $('.hero'); if (!h) return; const H = $('.top').offsetHeight + h.offsetHeight, lim = { hoy: 192, mes: 108 }[view] || 84;
+    scene.style.height = H + 'px'; scene.style.setProperty('--up', Math.max(30, H - lim - 58 - 88) + 'px');
   }
+  const sceneDay = () => view === 'hoy' || view === 'mes' ? day : today();
+  const rg = (d, n) => { const p = pct(d); return `<span class="rg ${p === 100 ? 'sol' : ''}" style="--p:${p}">${n}</span>`; };
   const REFP = /^(?:(o|[^:]+:) )?(Mt|Mc|Lc|Jn) (.+)$/;
   function hero(d) {
     const g = gospel(d), first = g && g.g.find(refQuery), links = [];
@@ -57,51 +55,49 @@
     if (g && d <= today()) links.push([`https://www.vaticannews.va/es/evangelio-de-hoy/${d.replace(/-/g, '/')}.html`, 'Lecturas y reflexión']);
     if (!g) links.push(['https://www.cec.org.co/categorias-articulos/evangelio-diario', 'Ver el evangelio']);
     const one = g && g.g.length === 1 && REFP.exec(g.g[0]);
-    const ref = !g ? '<p class="ref dbl">Evangelios disponibles para todo 2027</p>' : one ? `<p class="ref" style="--fs:${Math.min(42, Math.floor(330 / one[3].length))}px"><span class="bk">${esc((one[1] ? one[1] + ' ' : '') + refLong(one[2] + ' 1').slice(0, -2))}</span> <span class="vs">${esc(one[3])}</span></p>` : g.g.map(l => `<p class="ref dbl">${esc(refLong(l))}</p>`).join('');
-    return `<div class="gospel"><div><small>Evangelio del día</small>${ref}</div>${rose(d)}</div>
-      ${g ? `<p class="cel">${esc(g.n)}${g.r ? ` <span>· ${g.r}</span>` : ''}</p>${g.o ? `<p class="opt">${esc(g.o.join(' · '))}</p>` : ''}${g.x ? `<p class="note">${esc(g.x)}</p>` : ''}` : ''}
+    const ref = !g ? '<p class="ref dbl">Evangelios disponibles para todo 2027</p>' : one ? `<p class="ref" style="--fs:${Math.min(46, Math.floor(390 / one[3].length))}px"><span class="bk">${esc((one[1] ? one[1] + ' ' : '') + refLong(one[2] + ' 1').slice(0, -2))}</span> <span class="vs">${esc(one[3])}</span></p>` : g.g.map(l => `<p class="ref dbl">${esc(refLong(l))}</p>`).join('');
+    return `<div class="gospel"><small>Evangelio del día</small>${ref}${g ? `<p class="cel">${esc(g.n)}${g.r ? ` · ${g.r}` : ''}</p>` : ''}</div>
       <div class="acts">${links.map(l => `<a target="_blank" rel="noopener" href="${l[0]}">${l[1]}</a>`).join('')}</div>`;
   }
   const sub = (i, d) => [i.start && i.t === 'task' ? h12(i.start) : '', i.rep === 'daily' && i.until ? `Día ${diff(i.date, d) + 1} de ${diff(i.date, i.until) + 1}` : '', i.place, i.notes].filter(Boolean).join(' · ');
   const ck = (i, d) => `<button class="ck" role="checkbox" aria-checked="${isDone(i, d)}" aria-label="${esc(i.title)}: realizada" data-ck="${esc(i.id)}" data-d="${d}"><i>${CHECK}</i></button>`;
   const tx = (i, d) => `<button class="tx" data-edit="${esc(i.id)}" data-d="${d}"><b>${esc(i.title)}</b>${sub(i, d) ? `<small>${esc(sub(i, d))}</small>` : ''}${i.t === 'meet' ? `<span class="tag" data-soon="${esc(i.id)}" data-d="${d}">${soon(i, d)}</span>` : ''}</button>`;
-  const meetRow = (i, d, n = 0) => `<div class="row meet ${isDone(i, d) ? 'done' : ''}" style="--j:#62b0ff;--n:${n}"><div class="tm">${h12(i.start)}<small>${h12(i.end)}</small></div>${tx(i, d)}${ck(i, d)}</div>`;
-  const taskRow = (i, d, n) => `<div class="row ${isDone(i, d) ? 'done' : ''}" style="--j:${jewel(n)};--n:${n + 1}">${ck(i, d)}${tx(i, d)}</div>`;
+  const meetRow = (i, d, n = 0) => `<div class="row meet ${isDone(i, d) ? 'done' : ''}" style="--n:${n}"><div class="tm">${h12(i.start)}<small>${h12(i.end)}</small></div>${tx(i, d)}${ck(i, d)}</div>`;
+  const taskRow = (i, d, n) => `<div class="row ${isDone(i, d) ? 'done' : ''}" style="--n:${n + 1}">${ck(i, d)}${tx(i, d)}</div>`;
   const PLUS = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
-  const taskNote = d => { const T = of(d, 'task'), n = T.filter(i => isDone(i, d)).length, s = d === today() ? streak() : 0; return !T.length ? '' : n === T.length ? (s > 1 ? `Racha de ${s} días` : 'Todo realizado') : `Faltan ${T.length - n}`; };
+  const taskNote = d => { const T = of(d, 'task'), n = T.filter(i => isDone(i, d)).length, s = d === today() ? streak() : 0; return !T.length ? '' : n === T.length ? (s > 1 ? `Racha de ${s} días` : 'Día completo') : `${n} de ${T.length}`; };
   function dayBody(d) {
-    const T = of(d, 'task'), M = of(d, 'meet');
+    const T = of(d, 'task'), M = of(d, 'meet'), g = gospel(d);
     const meets = M.length ? `<div class="sec"><h2>Reuniones</h2><span>${M.length}</span></div><div class="list">${M.map((i, n) => meetRow(i, d, n)).join('')}</div>` : '';
-    return `${token && !bad ? '' : '<div class="link"><h2>Conecta tu agenda</h2><p>Hazlo una vez para ver aquí tus tareas y reuniones guardadas.</p><button class="btn" data-go="aju">Conectar</button></div>'}${meets}
-      <div class="sec"><h2>Tareas</h2><span id="tn">${taskNote(d)}</span></div><div class="list">${T.map((i, n) => taskRow(i, d, n)).join('')}<button class="add" data-new="task">${PLUS}Agregar tarea</button></div>
+    return `${token && !bad ? '' : '<div class="link"><h2>Conecta tu agenda</h2><p>Hazlo una vez para ver aquí tus tareas y reuniones guardadas.</p><button class="btn" data-go="aju">Conectar</button></div>'}${g?.o ? `<p class="info">${esc(g.o.join(' · '))}</p>` : ''}${g?.x ? `<p class="info">${esc(g.x)}</p>` : ''}${meets}
+      <div class="stick"><div class="sec"><h2>Tareas</h2><span id="tn">${taskNote(d)}</span></div>${T.length ? `<div class="path" style="--p:${pct(d)}"><i></i></div>` : ''}</div><div class="list">${T.map((i, n) => taskRow(i, d, n)).join('')}<button class="add" data-new="task">${PLUS}Agregar tarea</button></div>
       ${M.length ? '' : `<div class="sec"><h2>Reuniones</h2></div><button class="add" data-new="meet">${PLUS}Programar reunión</button>`}`;
   }
   const color = d => gospel(d)?.c || 'G';
   const V = {
     hoy() {
       const s = add(day, -parse(day).getDay()), f = gospel(day)?.f;
-      return `<section class="hero"><div class="week">${[0, 1, 2, 3, 4, 5, 6].map(n => { const d = add(s, n); return `<button data-day="${d}" aria-label="${nice(d)}" ${d === day ? 'aria-current="date"' : ''} class="${d === day ? 'sel ' : ''}${d === today() ? 'now' : ''}">${DS[n].slice(0, 3)}<span class="rg" style="--p:${pct(d)}">${parse(d).getDate()}</span></button>`; }).join('')}</div>
+      return `<section class="hero"><div class="week">${[0, 1, 2, 3, 4, 5, 6].map(n => { const d = add(s, n); return `<button data-day="${d}" aria-label="${nice(d)}" ${d === day ? 'aria-current="date"' : ''} class="${d === day ? 'sel ' : ''}${d === today() ? 'now' : ''}">${DS[n].slice(0, 3)}${rg(d, parse(d).getDate())}</button>`; }).join('')}</div>
         <div class="dn"><button class="ic" data-day="${add(day, -1)}" aria-label="Día anterior">${ARR(0)}</button><h1>${nice(day)}<small>${day === today() ? 'Hoy' : day === add(today(), 1) ? 'Mañana' : day === add(today(), -1) ? 'Ayer' : day.slice(0, 4)}</small></h1>${day !== today() ? `<button class="ic" data-day="${today()}" aria-label="Volver a hoy"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5"/></svg></button>` : ''}<button class="ic" data-day="${add(day, 1)}" aria-label="Día siguiente">${ARR(1)}</button></div>${f ? `<span class="fest">Festivo: ${esc(f)}</span>` : ''}
         ${hero(day)}</section><section class="body">${dayBody(day)}</section>`;
     },
     mes() {
       const f = parse(day.slice(0, 8) + '01'), y = f.getFullYear(), m = f.getMonth(), n = new Date(y, m + 1, 0).getDate(), g = gospel(day), T = of(day, 'task'), M = of(day, 'meet');
       let c = DS.map(d => `<span>${d.slice(0, 3)}</span>`).join('') + '<i></i>'.repeat(f.getDay());
-      for (let i = 1; i <= n; i++) { const d = iso(new Date(y, m, i, 12)), x = gospel(d); c += `<button data-sel="${d}" data-c="${x?.c || ''}" aria-label="${nice(d)}${x?.f ? ', festivo ' + esc(x.f) : ''}" ${d === day ? 'aria-current="date"' : ''} class="cell ${d === day ? 'sel ' : ''}${d === today() ? 'now' : ''}"><span class="rg" style="--p:${pct(d)}">${i}</span><span class="md">${x?.f ? '<i class="f"></i>' : ''}${of(d, 'meet').length ? '<i></i>' : ''}</span></button>`; }
-      return `<section class="hero"><div class="mh"><button class="ic" data-mon="-1" aria-label="Mes anterior">${ARR(0)}</button><h1>${cap(MES[m])} ${y}</h1><button class="ic" data-mon="1" aria-label="Mes siguiente">${ARR(1)}</button></div><div class="grid">${c}</div>
-        <div class="lg">${[['#2c8a5a', 'Verde'], ['#b98a25', 'Blanco'], ['#d2453d', 'Rojo'], ['#8a59c4', 'Morado']].map(l => `<span><i style="background:${l[0]};box-shadow:0 0 0 1.5px #fff9"></i>${l[1]}</span>`).join('')}<span><i class="f"></i>Festivo</span><span><i class="m"></i>Reunión</span></div></section>
-        <section class="body"><button class="peek" data-day="${day}"><span class="cap">${cap(nice(day))}</span>${g ? `<p class="big">${g.g.map(l => esc(refLong(l))).join('<br>')}</p>${esc(g.n)}` : ''}${g?.f ? `<br><span class="fest">Festivo: ${esc(g.f)}</span>` : ''}<em>${T.length ? `${T.filter(i => isDone(i, day)).length} de ${T.length} tareas · ` : ''}Abrir día</em></button>
+      for (let i = 1; i <= n; i++) { const d = iso(new Date(y, m, i, 12)), x = gospel(d); c += `<button data-sel="${d}" data-c="${x?.c || ''}" aria-label="${nice(d)}${x?.f ? ', festivo ' + esc(x.f) : ''}" ${d === day ? 'aria-current="date"' : ''} class="cell ${isHol(d) ? 'hol ' : ''}${d === day ? 'sel ' : ''}${d === today() ? 'now' : ''}">${rg(d, i)}<span class="md"><i></i>${of(d, 'meet').length ? '<i class="m"></i>' : ''}</span></button>`; }
+      return `<section class="hero mon"><div class="mh"><button class="ic" data-mon="-1" aria-label="Mes anterior">${ARR(0)}</button><h1>${cap(MES[m])} ${y}</h1><button class="ic" data-mon="1" aria-label="Mes siguiente">${ARR(1)}</button></div></section>
+        <section class="body"><div class="grid">${c}</div><div class="lg">${[['#5fce97', 'Verde'], ['#fff', 'Blanco'], ['#ff7d70', 'Rojo'], ['#bd9dff', 'Morado']].map(l => `<span><i style="background:${l[0]}"></i>${l[1]}</span>`).join('')}<span><b>12</b>Domingo o festivo</span><span><i class="m"></i>Reunión</span></div><button class="peek" data-day="${day}"><span class="cap">${cap(nice(day))}</span>${g ? `<p class="big">${g.g.map(l => esc(refLong(l))).join('<br>')}</p>${esc(g.n)}` : ''}${g?.f ? `<br><span class="fest">Festivo: ${esc(g.f)}</span>` : ''}<em>${T.length ? `${T.filter(i => isDone(i, day)).length} de ${T.length} tareas · ` : ''}Abrir día</em></button>
         <div class="sec"><h2>Reuniones</h2><span>${M.length || ''}</span></div><div class="list">${M.map((i, n) => meetRow(i, day, n)).join('')}<button class="add" data-new="meet">${PLUS}Programar reunión</button></div></section>`;
     },
     reu() {
       let nx = null; const x = new Date(), now = x.getHours() * 60 + x.getMinutes();
       for (let n = 0; n < 366 && !nx; n++) { const d = add(today(), n), i = of(d, 'meet').find(i => !isDone(i, d) && (n || mins(i.end || i.start) > now)); if (i) nx = [i, d, n]; }
-      return `<section class="hero next">${nx ? `<small>Próxima reunión</small><h1 class="big">${esc(nx[0].title)}</h1><p>${nx[2] === 0 ? 'Hoy' : nx[2] === 1 ? 'Mañana' : cap(nice(nx[1]))}, de ${h12(nx[0].start)} a ${h12(nx[0].end)}${nx[0].place ? `<br>${esc(nx[0].place)}` : ''}</p><span class="cd" ${nx[2] ? '' : `data-soon="${esc(nx[0].id)}" data-d="${nx[1]}"`}>${nx[2] ? (nx[2] === 1 ? 'Falta 1 día' : `Faltan ${nx[2]} días`) : soon(nx[0], nx[1])}</span>` : '<h1 class="big">Sin reuniones pendientes</h1><p>Programa una y aparecerá aquí con su cuenta regresiva.</p>'}<p style="height:26px"></p></section>
+      return `<section class="hero next">${nx ? `<small>Próxima reunión</small><h1 class="big">${esc(nx[0].title)}</h1><p>${nx[2] === 0 ? 'Hoy' : nx[2] === 1 ? 'Mañana' : cap(nice(nx[1]))}, de ${h12(nx[0].start)} a ${h12(nx[0].end)}${nx[0].place ? `<br>${esc(nx[0].place)}` : ''}</p><span class="cd" ${nx[2] ? '' : `data-soon="${esc(nx[0].id)}" data-d="${nx[1]}"`}>${nx[2] ? (nx[2] === 1 ? 'Falta 1 día' : `Faltan ${nx[2]} días`) : soon(nx[0], nx[1])}</span>` : '<h1 class="big">Sin reuniones pendientes</h1><p>Programa una y aparecerá aquí con su cuenta regresiva.</p>'}</section>
         <section class="body"><input id="q" type="search" placeholder="Buscar reunión, lugar o nota" aria-label="Buscar reuniones" value="${esc(q)}"><div id="ml"></div><button class="add" style="margin-top:18px" data-new="meet">${PLUS}Programar reunión</button></section>`;
     },
     aju() {
       const S = Object.values(db.items).filter(i => !i.del && i.rep && (!i.until || i.until >= today())).sort((a, b) => (a.ord ?? 1e15) - (b.ord ?? 1e15));
-      return `<section class="hero next"><h1 class="big">Ajustes</h1><p style="height:14px"></p></section><section class="body"><section class="card"><h2>Mi agenda en todos mis dispositivos</h2>${token && !bad ? `<p>Este dispositivo está conectado. Los cambios se guardan en tu repositorio privado de GitHub.</p><button class="btn" data-act="sync">Sincronizar ahora</button><button class="btn alt" data-act="off">Desconectar este dispositivo</button>` :
+      return `<section class="hero next"><h1 class="big">Ajustes</h1></section><section class="body"><section class="card"><h2>Mi agenda en todos mis dispositivos</h2>${token && !bad ? `<p>Este dispositivo está conectado. Los cambios se guardan en tu repositorio privado de GitHub.</p><button class="btn" data-act="sync">Sincronizar ahora</button><button class="btn alt" data-act="off">Desconectar este dispositivo</button>` :
         `<p>${bad ? 'La clave guardada venció o no tiene permiso. Pega una nueva; tu agenda sigue en este dispositivo. ' : ''}Conecta este dispositivo una sola vez para ver tus tareas y reuniones desde cualquier lugar.</p><ol><li>Abre <a target="_blank" rel="noopener" href="https://github.com/settings/personal-access-tokens/new?name=Agenda+JGG&amp;description=Clave+de+AGENDA+JGG&amp;target_name=JGG-IA&amp;expires_in=365&amp;contents=write">crear mi clave en GitHub</a>. El nombre, la duración y el permiso ya vienen puestos.</li><li>En «Repository access» elige «Only select repositories» y marca <b>agenda-jgg-datos</b>.</li><li>Toca «Generate token», copia la clave y pégala aquí.</li></ol><form id="tk"><label>Clave de GitHub<input name="t" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="github_pat_…"></label><button class="btn">Conectar</button></form><p style="margin:12px 0 0">La clave queda solo en este dispositivo. No la uses en equipos compartidos.</p>`}</section>
       <section class="card" style="--n:1"><h2>Lo que se repite</h2>${S.map(i => `<button class="rp" data-edit="${esc(i.id)}" data-d=""><b>${esc(i.title)}</b><small>${REP[i.rep]}${i.start ? ' · ' + h12(i.start) : ''}${i.until ? ' · hasta el ' + nice(i.until).replace(/^\S+ /, '') : ''}</small></button>`).join('') || '<p style="margin:0">Aún no hay tareas ni reuniones repetidas.</p>'}</section>
       <section class="card" style="--n:2"><h2>Copia de seguridad</h2><p>Guarda un archivo con toda tu agenda o recupera uno anterior.</p><button class="btn alt" data-act="exp">Descargar copia</button><button class="btn alt" data-act="imp">Recuperar copia</button><input id="fi" type="file" accept="application/json,.json" hidden></section>
@@ -114,14 +110,15 @@
     box.innerHTML = o || (s ? '<p class="empty">Ninguna reunión coincide con la búsqueda.</p>' : '');
   }
   function render() {
-    document.body.dataset.c = color(view === 'hoy' || view === 'mes' ? day : today());
-    document.querySelector('meta[name=theme-color]').content = { G: '#0a2c1f', W: '#121d44', R: '#46090f', V: '#261142' }[document.body.dataset.c];
-    app.innerHTML = V[view](); if (view === 'reu') meetList();
+    document.body.dataset.c = color(sceneDay());
+    document.querySelector('meta[name=theme-color]').content = { G: '#b5e0d3', W: '#f5c4b3', R: '#f9c096', V: '#cdc1f1' }[document.body.dataset.c];
+    app.innerHTML = V[view](); if (view === 'reu') meetList(); layout(); sun(sceneDay());
     document.querySelectorAll('.tabs [data-v]').forEach(b => b.dataset.v === view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   }
   let et; function go(v, d, dir) {
     const from = day; dir ??= v === view && d ? Math.sign(diff(from, d)) : 0; view = v; if (d) day = d; render(); scrollTo(0, 0);
     app.classList.add('enter'); clearTimeout(et); et = setTimeout(() => app.classList.remove('enter'), 1100);
+    if (!calm.matches && dir) for (const [c, k] of [['.far', 26], ['.mid', 60], ['.chapel', 60], ['.near', 100]]) $(c).animate([{ translate: `${dir * k * .35}px` }, { translate: '0px' }], { duration: 650, easing: 'cubic-bezier(.2,.9,.25,1)' });
     if (!calm.matches) app.animate([{ transform: dir ? `translateX(${dir * 70}px)` : 'translateY(10px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.9,.25,1)' });
   }
   // Marcar sin redibujar la pantalla, para que se vea el movimiento.
@@ -129,14 +126,20 @@
     const k = id + '|' + d, v = !db.done[k]?.v; db.done[k] = { v, u: stamp(db.done[k]) };
     try { persist(); } catch { toast('No hay espacio para guardar en este dispositivo'); } queue();
     btn.setAttribute('aria-checked', v); btn.closest('.row').classList.toggle('done', v); btn.classList.toggle('hit', v);
-    if (v) { navigator.userActivation?.hasBeenActive && navigator.vibrate?.(14); burst(btn, 7, getComputedStyle(btn.closest('.row')).getPropertyValue('--j')); }
+    if (v) { navigator.userActivation?.hasBeenActive && navigator.vibrate?.(14); burst(btn, 7, '#ffc65c'); }
     document.querySelectorAll(`[data-soon="${CSS.escape(id)}"][data-d="${d}"]`).forEach(e => e.textContent = soon(db.items[id], d));
-    const old = $('.rose'); if (!old || db.items[id].t !== 'task') return;
-    const T = of(d, 'task'), n = T.findIndex(i => i.id === id), done = T.filter(i => isDone(i, d)).length, pt = old.querySelectorAll('.pt');
-    pt.forEach((p, x) => p.classList.toggle('on', T.length > 12 ? x < Math.floor(done / T.length * 12) : isDone(T[x], d))); if (v && pt[n]) { pt[n].classList.remove('pop'); pt[n].getBoundingClientRect(); pt[n].classList.add('pop'); }
-    old.querySelector('text').textContent = `${done}/${T.length}`; old.setAttribute('aria-label', `${done} de ${T.length} tareas realizadas`);
-    const full = done === T.length; old.classList.toggle('full', full); $('#tn').textContent = taskNote(d); $('.week .sel .rg')?.style.setProperty('--p', pct(d));
-    if (v && full) { burst(old, 34); toast('¡Día completo!'); }
+    if (db.items[id].t !== 'task' || view !== 'hoy') return;
+    const p = pct(d), rise = () => { if (day !== d || view !== 'hoy') return; const p = pct(d); sun(d); $('.path')?.style.setProperty('--p', p); };
+    $('#tn').textContent = taskNote(d); const r = $('.week .sel .rg'); r.style.setProperty('--p', p); r.classList.toggle('sol', p === 100);
+    if (!v || calm.matches) return rise();
+    fly(btn, () => { rise(); if (p === 100) { const s = $('.sun'); setTimeout(() => burst(visible(s) ? s : $('.path i'), 34), 500); toast('¡Día completo!'); } });
+  }
+  const visible = e => e.getBoundingClientRect().bottom > 30;
+  // Una luz va de la tarea al sol.
+  function fly(btn, end) {
+    const a = btn.getBoundingClientRect(), s = $('.sun'), b = (visible(s) ? s : $('.path i')).getBoundingClientRect(), e = document.createElement('i'); e.className = 'fly'; document.body.append(e);
+    const x = a.left + a.width / 2, y = a.top + a.height / 2, X = b.left + b.width / 2, Y = b.top + b.height / 2;
+    e.animate([{ transform: `translate(${x}px,${y}px) scale(.4)` }, { transform: `translate(${(x + X) / 2 + 40}px,${(y + Y) / 2}px) scale(1.2)`, offset: .5 }, { transform: `translate(${X}px,${Y}px) scale(.7)` }], { duration: 480, easing: 'ease-in-out', fill: 'both' }); e.style.cssText = 'left:0;top:0'; setTimeout(() => { e.remove(); end(); }, 480);
   }
   function burst(el, n, c) {
     if (calm.matches || !el.animate) return; const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, fx = document.createElement('div'); fx.className = 'fx'; document.body.append(fx); setTimeout(() => fx.remove(), 1700);
@@ -239,10 +242,11 @@
   $('#sync').onclick = () => token && !bad ? sync() : go('aju');
   // Deslizar: la pantalla sigue el dedo y cambia de día o de mes.
   let x0, y0, drag = 0; app.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; drag = e.touches.length > 1 || e.target.matches('input') || !['hoy', 'mes'].includes(view) ? -1 : 0; }, { passive: true });
-  app.addEventListener('touchmove', e => { if (drag < 0) return; const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0; if (!drag) { if (Math.abs(dy) > 12) return drag = -1; if (Math.abs(dx) < 14) return; drag = 1; } if (!calm.matches) { app.style.transform = `translateX(${dx * .55}px)`; app.style.opacity = 1 - Math.min(.5, Math.abs(dx) / 500); } }, { passive: true });
-  const drop = e => { const dx = (e.changedTouches[0]?.clientX ?? x0) - x0, tr = app.style.transform; app.style.transform = app.style.opacity = ''; if (drag !== 1) return; drag = 0;
+  app.addEventListener('touchmove', e => { if (drag < 0) return; const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0; if (!drag) { if (Math.abs(dy) > 12) return drag = -1; if (Math.abs(dx) < 14) return; drag = 1; } if (!calm.matches) { app.style.transform = `translateX(${dx * .55}px)`; app.style.opacity = 1 - Math.min(.5, Math.abs(dx) / 500); scene.style.setProperty('--dx', dx + 'px'); } }, { passive: true });
+  const drop = e => { const dx = (e.changedTouches[0]?.clientX ?? x0) - x0, tr = app.style.transform; app.style.transform = app.style.opacity = ''; scene.style.setProperty('--dx', '0px'); if (drag !== 1) return; drag = 0;
     if (e.type === 'touchend' && Math.abs(dx) > 64) { const n = dx < 0 ? 1 : -1; if (view === 'hoy') go('hoy', add(day, n)); else app.querySelector(`[data-mon="${n}"]`).click(); } else if (tr) app.animate([{ transform: tr }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.3,1.5,.5,1)' }); };
   app.addEventListener('touchend', drop, { passive: true }); app.addEventListener('touchcancel', drop, { passive: true });
+  addEventListener('resize', layout); document.fonts?.ready.then(layout);
   setInterval(() => document.querySelectorAll('[data-soon]').forEach(e => { const i = db.items[e.dataset.soon]; if (i) e.textContent = soon(i, e.dataset.d); }), 20000);
   let last = today(); document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (today() !== last) { if (day === last) day = today(); last = today(); if (!dlg.open) render(); } sync(); });
   addEventListener('online', sync); setInterval(() => { if (!document.hidden && token && !dlg.open) sync(); }, 90000);

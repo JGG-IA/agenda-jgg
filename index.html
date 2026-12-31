@@ -16,13 +16,21 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-c="W">
-<div class="sky" aria-hidden="true"></div>
+<div class="scene" id="scene" aria-hidden="true">
+<i class="cloud"></i><i class="cloud b"></i>
+<div class="sun"><i></i></div>
+<svg class="birds" viewBox="0 0 90 40"><path d="M4 22q7-9 13 0q6-9 13 0M38 10q6-8 11 0q5-8 11 0M58 30q5-7 10 0q5-7 10 0"/></svg>
+<svg class="hill far" viewBox="0 0 400 170" preserveAspectRatio="none"><path d="M0 62C40 36 75 40 110 52S165 26 210 26S270 62 310 66S370 58 400 48V170H0Z"/></svg>
+<svg class="hill mid" viewBox="0 0 400 130" preserveAspectRatio="none"><path d="M0 34Q55 2 120 30T250 48T400 26V130H0Z"/></svg>
+<svg class="chapel" viewBox="0 0 60 70"><path class="c" d="M30 2v16M24 8h12"/><path class="w" d="M18 70V32l12-14 12 14v38ZM42 70V46h14v24Z"/><path class="l" d="M26 70V58a4 4 0 0 1 8 0v12ZM27 42a3 3 0 0 1 6 0v5h-6ZM46 53h6v7h-6Z"/></svg>
+<svg class="hill near" viewBox="0 0 400 96" preserveAspectRatio="none"><path d="M0 26Q90-8 190 18T400 12V96H0Z"/></svg>
+</div>
 <header class="top"><strong>AGENDA JGG</strong><button id="sync" class="sync" aria-label="Sincronización"></button></header>
 <main id="app" tabindex="-1"></main>
 <nav class="tabs" aria-label="Secciones">
 <button data-v="hoy"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg>Día</button>
 <button data-v="mes"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>Calendario</button>
-<button id="fab" class="fab" aria-label="Agregar tarea o reunión"><svg viewBox="0 0 24 24" style="rotate:-135deg"><path d="M12 5v14M5 12h14"/></svg></button>
+<button id="fab" class="fab" aria-label="Agregar tarea o reunión"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 <button data-v="reu"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Reuniones</button>
 <button data-v="aju"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Ajustes</button>
 </nav>
