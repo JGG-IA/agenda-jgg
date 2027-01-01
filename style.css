@@ -195,3 +195,5 @@ body{padding-left:248px}main,.top{max-width:1180px;padding-left:32px;padding-rig
 @media(min-width:700px){.frase{padding:28px 30px 24px}.frase blockquote{font-size:24px}.aur{width:136px;height:136px}.aur svg{width:136px;height:136px;inset:0}.aur img{height:108px;max-width:98px}.tira>*{width:190px}}
 @media(min-width:1000px){.frase{max-width:none;margin-top:6px}.tira{margin:0;padding:4px 0 20px;flex-wrap:wrap;overflow:visible}.muro{gap:20px}.nt.mas:hover{background:#ffffff0d}.tira .pos,.muro .pos{transition:transform .2s}.tira .pos:hover,.muro .pos:hover{transform:translateY(-3px) rotate(-.6deg)}}
 .nt:not(.mas){display:flex;flex-direction:column;justify-content:flex-start}@media(max-width:999px){[data-v=not] .tabs .fab{display:none}}
+.cols.has .c2 .notas .sec,.cols .c2 .notas .sec{margin-top:28px}.cols{margin-top:24px}.cols .c2>.sec:first-child{margin-top:0}.cols:not(.has) .c2>.sec:first-child{margin-top:30px}
+@media(min-width:1000px){.cols .c2>.sec:first-child,.cols:not(.has) .c2>.sec:first-child{margin-top:14px}.c2 .tira>*,.c2 .tira .mas:not(:only-child){flex:1 1 150px;width:auto;max-width:calc(50% - 6px)}.c2 .tira .mas:only-child{max-width:none}}
