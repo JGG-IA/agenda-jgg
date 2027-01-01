@@ -56,13 +56,23 @@
   }
   // Paisaje: la altura del sol es la parte de tareas realizadas.
   const scene = $('#scene');
-  function sun(d) { const p = pct(d); scene.style.setProperty('--p', p / 100); scene.classList.toggle('full', p === 100); }
+  function sun(d) { const p = pct(d); scene.style.setProperty('--p', p / 100); scene.classList.toggle('full', p === 100); yo(d, p); }
+  // El personaje acompaña cada pantalla; en Día cambia con el avance de las tareas.
+  const me = $('#me');
+  function yo(d, p) {
+    const n = view === 'hoy' ? p >= 100 ? 'fiesta' : p >= 50 ? 'bici' : p > 0 ? 'laptop' : d > today() ? 'caminata' : 'cafe' : view === 'eva' ? 'leer' : view === 'mes' ? 'caminata' : view === 'aju' ? 'laptop' : $('.hero .cd') ? 'carro' : 'dormido';
+    if (me.dataset.n === n) return; me.dataset.n = n; me.src = `yo/${n}.webp`;
+    if (!calm.matches) me.animate([{ scale: .5, opacity: 0 }, { scale: 1, opacity: 1 }], { duration: 520, easing: 'cubic-bezier(.3,1.6,.5,1)' });
+  }
+  // Sticker de cada tarea o evento según las palabras de su nombre.
+  const STK = [['guitarra', /cancion|cant[ao]|guitarra|musica|ensay|coro\b|alabanza/], ['leer', /evangelio|lectio|leer|lectura|libro|biblia|estudi|rosario|\bor[ao]|novena|trei?ntena|misa\b|devoci/], ['fiesta', /cumple|fiesta|celebra|anivers|grado\b|boda|matrimonio|bautizo/], ['grabar', /grab|video|reel|youtube|tiktok|instagram|contenido|en vivo|podcast/], ['bici', /bici|ciclis|ejercicio|gimnasio|\bgym|entren|deporte/], ['caminata', /camina|sender|retiro|paseo|montana|excursi|correr|trotar|peregrin/], ['mercado', /mercado|compra|supermerc|tienda/], ['sopa', /cocin|almuerzo|\bcena|desayun|receta|comida/], ['ropa', /ropa|lavar|lavander|planchar|\baseo|limpi|organizar|ordenar/], ['plantas', /planta|regar|jardin|matas\b|huerta/], ['carro', /viaj|carro|conduc|manejar|recoger|aeropuerto|taller|llevar a/], ['dormido', /dormir|descans|siesta|acostar/], ['cafe', /cafe\b|pensar|decidir|reflexi|planear/], ['laptop', /trabaj|correo|email|reunion|informe|factur|pag[ao]r?\b|cotiz|computador|web\b|pagina|diseno|cliente|llama|renovar|tramite|zoom|meet\b|curso|clase/]];
+  const stk = i => { const t = i.title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), x = STK.find(x => x[1].test(t)); return x ? `<img class="stk" src="yo/${x[0]}.webp" alt="" loading="lazy">` : ''; };
   function layout() {
     const h = $('.hero'); if (!h) return; const H = $('.top').offsetHeight + h.offsetHeight, lim = { hoy: 192, mes: 160, eva: 60 }[view] || 84;
     scene.style.height = H + 'px'; scene.style.setProperty('--up', Math.max(30, H - lim - 58 - 88) + 'px');
   }
   // Parallax: cada capa se mueve según su distancia. T es el destino y P la posición suavizada.
-  const LAY = [['.sun', .03, .45], ['.birds', .05, .5], ['.cloud', .06, .62], ['.cloud.b', .04, .7], ['.haze', .06, .37], ['.far', .12, .27], ['.mid', .21, .15], ['.chapel', .21, .15], ['.near', .32, 0], ['.pines.l', .55, -.06], ['.pines.r', .55, -.06]].map(([c, x, y]) => [$('#scene ' + c), x, y]);
+  const LAY = [['.sun', .03, .45], ['.birds', .05, .5], ['.cloud', .06, .62], ['.cloud.b', .04, .7], ['.haze', .06, .37], ['.far', .12, .27], ['.mid', .21, .15], ['.chapel', .21, .15], ['.near', .32, 0], ['.pines.l', .55, -.06], ['.pines.r', .55, -.06], ['#me', .4, -.03]].map(([c, x, y]) => [$('#scene ' + c), x, y]);
   const T = { x: 0, t: 0, v: 0 }, P = { x: 0, t: 0, v: 0, y: 0 }; let raf = 0, t0 = 0;
   function move() { if (!raf && !calm.matches) { t0 = performance.now(); raf = requestAnimationFrame(frame); } }
   function frame() {
@@ -107,7 +117,7 @@
   const dur = (i, d, L) => { const t = tramo(i, d); return t.n > 1 ? `${L ? t.n + ' días' : `Día ${t.k} de ${t.n}`} · ${rango(t.s, add(t.s, t.n - 1))}` : ''; };
   const sub = (i, d, L) => [i.t === 'meet' ? dur(i, d, L) : '', i.start && i.t === 'task' ? h12(i.start) : '', i.rep === 'daily' && i.until && !span(i) ? `Día ${diff(i.date, d) + 1} de ${diff(i.date, i.until) + 1}` : '', i.place, i.notes].filter(Boolean).join(' · ');
   const ck = (i, d) => `<button class="ck" role="checkbox" aria-checked="${isDone(i, d)}" aria-label="${esc(i.title)}: ${i.t === 'meet' ? 'realizado' : 'realizada'}" data-ck="${esc(i.id)}" data-d="${d}"><i>${CHECK}</i></button>`;
-  const tx = (i, d, L) => `<button class="tx" data-edit="${esc(i.id)}" data-d="${d}"><b>${esc(i.title)}</b>${sub(i, d, L) ? `<small>${esc(sub(i, d, L))}</small>` : ''}${i.t === 'meet' ? `<span class="tag" data-soon="${esc(i.id)}" data-d="${d}">${soon(i, d)}</span>` : ''}</button>`;
+  const tx = (i, d, L) => `<button class="tx" data-edit="${esc(i.id)}" data-d="${d}">${stk(i)}<b>${esc(i.title)}</b>${sub(i, d, L) ? `<small>${esc(sub(i, d, L))}</small>` : ''}${i.t === 'meet' ? `<span class="tag" data-soon="${esc(i.id)}" data-d="${d}">${soon(i, d)}</span>` : ''}</button>`;
   const hora = (i, d) => { const t = tramo(i, d); return !i.start || (!t.p && !t.u) ? 'Todo el día' : t.n === 1 ? `${h12(i.start)}${i.end ? `<small>${h12(i.end)}</small>` : ''}` : t.p ? `Desde ${h12(i.start)}` : `Hasta ${h12(i.end)}`; };
   const meetRow = (i, d, n = 0, L) => `<div class="row meet ${isDone(i, d) ? 'done' : ''}" style="--n:${n}"><div class="tm">${hora(i, d)}</div>${tx(i, d, L)}${ck(i, d)}</div>`;
   const taskRow = (i, d, n) => `<div class="pt" style="--n:${n + 1}"><div class="row ${isDone(i, d) ? 'done' : ''}">${ck(i, d)}${tx(i, d)}</div>${avBox(i, d)}</div>`;
@@ -116,8 +126,8 @@
   const taskNote = d => { const T = of(d, 'task'), n = T.filter(i => isDone(i, d)).length, s = d === today() ? streak() : 0; return !T.length ? '' : `${ent(pct(d))} % · ${n === T.length ? (s > 1 ? `Racha de ${s} días` : 'Día completo') : `${n} de ${T.length}`}`; };
   // Pendientes: no tienen fecha. Siguen en la lista hasta que se realizan (`fin` guarda cuándo).
   const pend = () => Object.values(db.items).filter(i => i.t === 'pend' && !i.del && !i.fin).sort((a, b) => (a.ord || 0) - (b.ord || 0));
-  const pendRow = (i, n) => `<div class="pt" style="--n:${n + 1}"><div class="row"><button class="ck" role="checkbox" aria-checked="false" aria-label="${esc(i.title)}: realizada" data-pk="${esc(i.id)}"><i>${CHECK}</i></button><button class="tx" data-edit="${esc(i.id)}" data-d=""><b>${esc(i.title)}</b>${i.notes ? `<small>${esc(i.notes)}</small>` : ''}</button></div>${avBox(i)}</div>`;
-  const pendBox = () => { const L = pend(); return `<div class="sec"><h2>Tareas pendientes</h2><span id="pn">${L.length || ''}</span></div><div class="list">${L.map(pendRow).join('')}<button class="add" data-new="pend">${PLUS}Agregar pendiente</button></div>`; };
+  const pendRow = (i, n) => `<div class="pt" style="--n:${n + 1}"><div class="row"><button class="ck" role="checkbox" aria-checked="false" aria-label="${esc(i.title)}: realizada" data-pk="${esc(i.id)}"><i>${CHECK}</i></button><button class="tx" data-edit="${esc(i.id)}" data-d="">${stk(i)}<b>${esc(i.title)}</b>${i.notes ? `<small>${esc(i.notes)}</small>` : ''}</button></div>${avBox(i)}</div>`;
+  const pendBox = () => { const L = pend(); return `<div class="sec"><h2>Tareas pendientes</h2><span id="pn">${L.length || ''}</span></div><div class="list">${L.map(pendRow).join('') || '<div class="nada"><img src="yo/dormido.webp" alt=""><p><b>Nada pendiente</b>Puedes descansar tranquilo.</p></div>'}<button class="add" data-new="pend">${PLUS}Agregar pendiente</button></div>`; };
   function dayBody(d) {
     const T = of(d, 'task'), M = of(d, 'meet'), g = gospel(d);
     const add2 = `<button class="add" data-new="meet">${PLUS}Programar evento</button>`;
@@ -231,7 +241,7 @@
   function finish(id, btn, last) {
     const it = db.items[id]; if (!it || it.fin) return; db.items[id] = { ...it, fin: today(), u: stamp(it) };
     try { persist(); } catch { toast('No hay espacio para guardar en este dispositivo'); } queue();
-    const r = btn.closest('.pt'), h = r.offsetHeight, end = () => { r.remove(); const p = $('#pn'); if (p) p.textContent = pend().length || ''; };
+    const r = btn.closest('.pt'), h = r.offsetHeight, end = () => { r.remove(); const p = $('.pend'); if (p && !pend().length) p.innerHTML = pendBox(); else if (p) $('#pn').textContent = pend().length; };
     btn.setAttribute('aria-checked', true); r.classList.add('done'); btn.classList.add('hit'); navigator.userActivation?.hasBeenActive && navigator.vibrate?.(14); burst(btn, 9, '#ffc65c');
     toast(last ? '¡100 %! Pendiente realizada' : 'Pendiente realizada', () => { if (last) db.done[last] = { v: false, u: stamp(db.done[last]) }; const { fin, ...o } = db.items[id]; put(o); });
     if (calm.matches) end(); else { r.style.overflow = 'hidden'; r.style.minHeight = 0; r.animate([{ height: h + 'px', opacity: 1, transform: 'none' }, { height: h + 'px', opacity: 0, transform: 'translateX(50px)', offset: .6 }, { height: 0, opacity: 0, transform: 'translateX(50px)' }], { duration: 520, delay: 380, easing: 'ease-in-out', fill: 'forwards' }); setTimeout(end, 900); }
