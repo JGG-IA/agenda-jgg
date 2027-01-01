@@ -153,3 +153,4 @@ body{padding-left:248px}main,.top{max-width:1180px;padding-left:32px;padding-rig
 .meet .stk{right:4px}.top strong{white-space:nowrap}
 @media(min-width:1000px){[data-v=mes] #me{bottom:98px;height:120px}}
 @media(max-width:345px){.top strong{font-size:15px;gap:7px}.top strong img{width:32px;height:32px}}
+@media(max-width:699px){[data-v=hoy] #me{max-width:calc(100vw - 222px);object-fit:contain;object-position:50% 100%}}
