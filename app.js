@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const { iso, parse, add, diff, span, startOf, occurs, empty, merge, same, refQuery, refLong, ics } = Core;
+  const { iso, parse, add, diff, span, startOf, occurs, empty, merge, prune, same, refQuery, refLong, ics } = Core;
   const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const REPO = 'JGG-IA/agenda-jgg-datos', FILE = 'datos.json';
@@ -36,7 +36,16 @@
   const cap = s => s[0].toUpperCase() + s.slice(1);
   const mins = t => { const [h, m] = t.split(':'); return h * 60 + +m; };
   const isHol = d => parse(d).getDay() === 0 || !!gospel(d)?.f;
-  const pct = d => { const T = of(d, 'task'); return T.length ? T.filter(i => isDone(i, d)).length / T.length * 100 : 0; };
+  const pct = d => { const T = of(d, 'task'); return T.length ? T.reduce((n, i) => { const a = avance(i, d); return n + (a.t ? a.n / a.t : isDone(i, d) ? 1 : 0); }, 0) / T.length * 100 : 0; };
+  const ent = p => p >= 100 ? 100 : Math.min(99, Math.round(p));
+  // Ítems: cada uno guarda su marca aparte, así dos dispositivos no se pisan, y todos pesan igual.
+  // En las diarias la marca es de cada día; si la tarea está realizada, todos sus ítems cuentan como hechos.
+  const sk = (i, x, d) => i.id + (i.t === 'task' ? '|' + d : '') + '|' + x.i;
+  const subOn = (i, x, d) => i.t === 'task' && isDone(i, d) || !!db.done[sk(i, x, d)]?.v;
+  const avance = (i, d) => { const t = i.sub?.length || 0, n = t ? i.sub.filter(x => subOn(i, x, d)).length : 0; return { t, n, p: t ? Math.round(n / t * 100) : 0 }; };
+  const avTxt = a => `<b>${a.p} %</b> · ${a.n} de ${a.t} ítem${a.t > 1 ? 's' : ''}`;
+  const shut = new Set(load('jgg.shut', []));
+  const avBox = (i, d) => { const a = avance(i, d), c = shut.has(i.id); return !a.t ? '' : `<button class="av" data-fold="${esc(i.id)}" aria-expanded="${!c}"><span class="bar" style="--p:${a.p}"><i></i></span><span class="avt">${avTxt(a)}</span>${ARR(1)}</button><div class="its" ${c ? 'hidden' : ''}>${i.sub.map(x => `<button class="it" role="checkbox" aria-checked="${subOn(i, x, d)}" data-sk="${esc(x.i)}" data-id="${esc(i.id)}" data-d="${d || ''}"><i>${CHECK}</i><span>${esc(x.n)}</span></button>`).join('')}</div>`; };
   const jewel = n => JEWEL[n % JEWEL.length];
   function streak() { let n = 0, d = today(); if (pct(d) < 100) d = add(d, -1); while (n < 999 && pct(d) === 100) { n++; d = add(d, -1); } return n; }
   function soon(i, d) {
@@ -101,20 +110,13 @@
   const tx = (i, d, L) => `<button class="tx" data-edit="${esc(i.id)}" data-d="${d}"><b>${esc(i.title)}</b>${sub(i, d, L) ? `<small>${esc(sub(i, d, L))}</small>` : ''}${i.t === 'meet' ? `<span class="tag" data-soon="${esc(i.id)}" data-d="${d}">${soon(i, d)}</span>` : ''}</button>`;
   const hora = (i, d) => { const t = tramo(i, d); return !i.start || (!t.p && !t.u) ? 'Todo el día' : t.n === 1 ? `${h12(i.start)}${i.end ? `<small>${h12(i.end)}</small>` : ''}` : t.p ? `Desde ${h12(i.start)}` : `Hasta ${h12(i.end)}`; };
   const meetRow = (i, d, n = 0, L) => `<div class="row meet ${isDone(i, d) ? 'done' : ''}" style="--n:${n}"><div class="tm">${hora(i, d)}</div>${tx(i, d, L)}${ck(i, d)}</div>`;
-  const taskRow = (i, d, n) => `<div class="row ${isDone(i, d) ? 'done' : ''}" style="--n:${n + 1}">${ck(i, d)}${tx(i, d)}</div>`;
+  const taskRow = (i, d, n) => `<div class="pt" style="--n:${n + 1}"><div class="row ${isDone(i, d) ? 'done' : ''}">${ck(i, d)}${tx(i, d)}</div>${avBox(i, d)}</div>`;
   const SHARE = '<svg viewBox="0 0 24 24"><path d="M12 15V4M8 7.5 12 4l4 3.5M6 12v6.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V12"/></svg>';
   const PLUS = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
-  const taskNote = d => { const T = of(d, 'task'), n = T.filter(i => isDone(i, d)).length, s = d === today() ? streak() : 0; return !T.length ? '' : n === T.length ? (s > 1 ? `Racha de ${s} días` : 'Día completo') : `${n} de ${T.length}`; };
+  const taskNote = d => { const T = of(d, 'task'), n = T.filter(i => isDone(i, d)).length, s = d === today() ? streak() : 0; return !T.length ? '' : `${ent(pct(d))} % · ${n === T.length ? (s > 1 ? `Racha de ${s} días` : 'Día completo') : `${n} de ${T.length}`}`; };
   // Pendientes: no tienen fecha. Siguen en la lista hasta que se realizan (`fin` guarda cuándo).
   const pend = () => Object.values(db.items).filter(i => i.t === 'pend' && !i.del && !i.fin).sort((a, b) => (a.ord || 0) - (b.ord || 0));
-  // Ítems: cada uno guarda su marca aparte (`tarea|ítem`), así dos dispositivos no se pisan. Todos pesan igual.
-  const subOn = (i, x) => !!db.done[i.id + '|' + x.i]?.v;
-  const avance = i => { const t = i.sub?.length || 0, n = t ? i.sub.filter(x => subOn(i, x)).length : 0; return { t, n, p: t ? Math.round(n / t * 100) : 0 }; };
-  const avTxt = a => `<b>${a.p} %</b> · ${a.n} de ${a.t} ítem${a.t > 1 ? 's' : ''}`;
-  const shut = new Set(load('jgg.shut', []));
-  const pendRow = (i, n) => { const a = avance(i), c = shut.has(i.id);
-    return `<div class="pt" style="--n:${n + 1}"><div class="row"><button class="ck" role="checkbox" aria-checked="false" aria-label="${esc(i.title)}: realizada" data-pk="${esc(i.id)}"><i>${CHECK}</i></button><button class="tx" data-edit="${esc(i.id)}" data-d=""><b>${esc(i.title)}</b>${i.notes ? `<small>${esc(i.notes)}</small>` : ''}</button></div>
-      ${a.t ? `<button class="av" data-fold="${esc(i.id)}" aria-expanded="${!c}"><span class="bar" style="--p:${a.p}"><i></i></span><span class="avt">${avTxt(a)}</span>${ARR(1)}</button><div class="its" ${c ? 'hidden' : ''}>${i.sub.map(x => `<button class="it" role="checkbox" aria-checked="${subOn(i, x)}" data-sk="${esc(x.i)}" data-id="${esc(i.id)}"><i>${CHECK}</i><span>${esc(x.n)}</span></button>`).join('')}</div>` : ''}</div>`; };
+  const pendRow = (i, n) => `<div class="pt" style="--n:${n + 1}"><div class="row"><button class="ck" role="checkbox" aria-checked="false" aria-label="${esc(i.title)}: realizada" data-pk="${esc(i.id)}"><i>${CHECK}</i></button><button class="tx" data-edit="${esc(i.id)}" data-d=""><b>${esc(i.title)}</b>${i.notes ? `<small>${esc(i.notes)}</small>` : ''}</button></div>${avBox(i)}</div>`;
   const pendBox = () => { const L = pend(); return `<div class="sec"><h2>Tareas pendientes</h2><span id="pn">${L.length || ''}</span></div><div class="list">${L.map(pendRow).join('')}<button class="add" data-new="pend">${PLUS}Agregar pendiente</button></div>`; };
   function dayBody(d) {
     const T = of(d, 'task'), M = of(d, 'meet'), g = gospel(d);
@@ -152,7 +154,7 @@
       }
       return `<section class="hero mon"><div class="mh"><button class="ic" data-mon="-1" aria-label="Mes anterior">${ARR(0)}</button><h1>${cap(MES[m])} <span>${y}</span></h1><button class="ic" data-mon="1" aria-label="Mes siguiente">${ARR(1)}</button></div><div class="ms">${MES.map((k, i) => `<button data-ym="${y}-${String(i + 1).padStart(2, '0')}" aria-label="${cap(k)}" ${i === m ? 'aria-current="true"' : ''}>${cap(k.slice(0, 3))}</button>`).join('')}</div></section>
         <section class="body cal"><div class="c1"><div class="grid">${c}</div><div class="lg">${[['W', 'Blanco'], ['G', 'Verde'], ['V', 'Morado'], ['R', 'Rojo']].map(l => `<span><i class="q" data-c="${l[0]}"></i>${l[1]}</span>`).join('')}<span><i class="h"></i>Festivo</span><span><i class="m"></i>Evento</span></div></div>
-        <div class="c2"><div class="peek" data-c="${g?.c || ''}"><span class="cap">${cap(nice(day))}</span>${g ? `<p class="big">${g.g.map(l => esc(refLong(l))).join('<br>')}</p>${esc(fiesta(g))}` : ''}${g?.f ? `<br><span class="fest">Festivo: ${esc(g.f)}</span>` : ''}${T.length ? `<div class="path" style="--p:${pct(day)}"><i></i></div><small>${T.filter(i => isDone(i, day)).length} de ${T.length} tareas</small>` : ''}<div class="two"><button data-day="${day}">Abrir día</button>${g ? `<button data-eva="${day}">${BOOK}Evangelio</button>` : ''}</div></div>
+        <div class="c2"><div class="peek" data-c="${g?.c || ''}"><span class="cap">${cap(nice(day))}</span>${g ? `<p class="big">${g.g.map(l => esc(refLong(l))).join('<br>')}</p>${esc(fiesta(g))}` : ''}${g?.f ? `<br><span class="fest">Festivo: ${esc(g.f)}</span>` : ''}${T.length ? `<div class="path" style="--p:${pct(day)}"><i></i></div><small>${ent(pct(day))} % · ${T.filter(i => isDone(i, day)).length} de ${T.length} tareas</small>` : ''}<div class="two"><button data-day="${day}">Abrir día</button>${g ? `<button data-eva="${day}">${BOOK}Evangelio</button>` : ''}</div></div>
         <div class="sec"><h2>Eventos</h2><span>${M.length || ''}</span></div><div class="list">${M.map((i, n) => meetRow(i, day, n)).join('')}<button class="add" data-new="meet">${PLUS}Programar evento</button></div></div></section>`;
     },
     reu() {
@@ -190,26 +192,40 @@
     if (dir) P.x = dir * 150; P.y = 0; move();
     if (!calm.matches) app.animate([{ transform: dir ? `translateX(${dir * 70}px)` : 'translateY(10px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.9,.25,1)' });
   }
+  const mark = (k, v) => { db.done[k] = { v, u: stamp(db.done[k]) }; };
+  // Actualiza barra, ítems y círculo de una tarea que ya está en pantalla.
+  function paint(it, d, r) {
+    const a = avance(it, d); if (!r || !a.t) return; r.querySelector('.bar').style.setProperty('--p', a.p); r.querySelector('.avt').innerHTML = avTxt(a);
+    it.sub.forEach((x, n) => r.querySelectorAll('.it')[n]?.setAttribute('aria-checked', subOn(it, x, d)));
+    if (it.t === 'task') { const v = isDone(it, d); r.querySelector('.ck').setAttribute('aria-checked', v); r.querySelector('.row').classList.toggle('done', v); }
+  }
+  const dayNote = d => { const p = pct(d), r = $('.week .sel .rg'); $('#tn').textContent = taskNote(d); r.style.setProperty('--p', p); r.classList.toggle('sol', p === 100); return p; };
+  const rise = d => { if (day !== d || view !== 'hoy') return; sun(d); $('.path')?.style.setProperty('--p', pct(d)); };
   // Marcar sin redibujar la pantalla, para que se vea el movimiento.
   function tick(id, d, btn) {
-    const k = key(db.items[id], d), v = !db.done[k]?.v; db.done[k] = { v, u: stamp(db.done[k]) };
+    const it = db.items[id], k = key(it, d), v = !db.done[k]?.v; mark(k, v);
+    // Al desmarcar vuelve el avance parcial; si ya estaban todos los ítems, se empieza de cero.
+    if (!v && it.sub?.every(x => subOn(it, x, d))) it.sub.forEach(x => mark(sk(it, x, d), false));
     try { persist(); } catch { toast('No hay espacio para guardar en este dispositivo'); } queue();
     btn.setAttribute('aria-checked', v); btn.closest('.row').classList.toggle('done', v); btn.classList.toggle('hit', v);
     if (v) { navigator.userActivation?.hasBeenActive && navigator.vibrate?.(14); burst(btn, 7, '#ffc65c'); }
     document.querySelectorAll(`[data-soon="${CSS.escape(id)}"][data-d="${d}"]`).forEach(e => e.textContent = soon(db.items[id], d));
     if (db.items[id].t !== 'task' || view !== 'hoy') return;
-    const p = pct(d), rise = () => { if (day !== d || view !== 'hoy') return; const p = pct(d); sun(d); $('.path')?.style.setProperty('--p', p); };
-    $('#tn').textContent = taskNote(d); const r = $('.week .sel .rg'); r.style.setProperty('--p', p); r.classList.toggle('sol', p === 100);
-    if (!v || calm.matches) return rise();
-    fly(btn, () => { rise(); if (p === 100) { const s = $('.sun'); setTimeout(() => burst(visible(s) ? s : $('.path i'), 34), 500); toast('¡Día completo!'); } });
+    paint(it, d, btn.closest('.pt')); const p = dayNote(d);
+    if (!v || calm.matches) return rise(d);
+    fly(btn, () => { rise(d); if (p === 100) { const s = $('.sun'); setTimeout(() => burst(visible(s) ? s : $('.path i'), 34), 500); toast('¡Día completo!'); } });
   }
   // Al realizar una pendiente, se va de la lista. Se puede deshacer.
-  function item(id, sub, btn) {
-    const it = db.items[id], k = id + '|' + sub, v = !db.done[k]?.v; if (!it || it.fin) return; db.done[k] = { v, u: stamp(db.done[k]) };
+  function item(id, sub, d, btn) {
+    const it = db.items[id], x = it?.sub?.find(x => x.i === sub); if (!x || it.fin) return; const T = it.t === 'task', v = !subOn(it, x, d), k = sk(it, x, d);
+    if (T && isDone(it, d)) { it.sub.forEach(y => mark(sk(it, y, d), true)); mark(key(it, d), false); }
+    mark(k, v);
     try { persist(); } catch { toast('No hay espacio para guardar en este dispositivo'); } queue();
-    const r = btn.closest('.pt'), a = avance(it); btn.setAttribute('aria-checked', v); r.querySelector('.bar').style.setProperty('--p', a.p); r.querySelector('.avt').innerHTML = avTxt(a);
+    const r = btn.closest('.pt'), a = avance(it, d);
     if (v) { navigator.userActivation?.hasBeenActive && navigator.vibrate?.(14); burst(btn.querySelector('i'), 7, '#ffc65c'); }
-    if (a.n === a.t) setTimeout(() => { const n = db.items[id], b = app.querySelector(`[data-pk="${CSS.escape(id)}"]`); if (b && n && avance(n).n === avance(n).t) finish(id, b, k); }, calm.matches ? 0 : 500);
+    if (T && a.n === a.t) return tick(id, d, r.querySelector('.ck'));
+    paint(it, d, r); if (T) { dayNote(d); rise(d); }
+    else if (a.n === a.t) setTimeout(() => { const n = db.items[id], b = app.querySelector(`[data-pk="${CSS.escape(id)}"]`); if (b && n && avance(n).n === avance(n).t) finish(id, b, k); }, calm.matches ? 0 : 500);
   }
   // `last`: ítem que completó la tarea; al deshacer se desmarca.
   function finish(id, btn, last) {
@@ -247,21 +263,21 @@
       ${P ? '' : `${M ? `<label class="sw"><span>Todo el día</span><input name="all" type="checkbox" role="switch" ${all ? 'checked' : ''}></label><div class="pair"><label>Empieza<input name="date" type="date" required value="${i.date}"></label><label data-h>Hora de inicio<input name="start" type="time" required value="${i.start}"></label></div>` : `<label>${i.rep ? 'Empieza el' : 'Fecha'}<input name="date" type="date" required value="${i.date}"></label>`}<div class="chips">${[['Hoy', today()], ['Mañana', add(today(), 1)], ['Próximo lunes', add(today(), (8 - parse(today()).getDay()) % 7 || 7)]].map(c => `<button type="button" data-dt="${c[1]}" aria-pressed="${i.date === c[1]}">${c[0]}</button>`).join('')}</div>
       ${M ? `<div class="pair"><label>Termina<input name="to" type="date" required value="${i.to}"></label><label data-h>Hora de fin<input name="end" type="time" required value="${i.end}"></label></div><div class="chips" role="group" aria-label="Duración">${CH.map(c => `<button type="button" data-du="${c[1]}">${c[0]}</button>`).join('')}</div><label>Lugar o enlace<input name="place" maxlength="300" autocomplete="off" value="${esc(i.place)}"></label>` : `<label>Hora (opcional)<input name="start" type="time" value="${i.start || ''}"></label>`}
       <div class="pair"><label>Repetir<select name="rep">${Object.entries(REP).map(([k, v]) => `<option value="${k}" ${k === (i.rep || '') ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label ${i.rep ? '' : 'hidden'} id="ul">Hasta (opcional)<input name="until" type="date" value="${i.until || ''}"></label></div>`}
-      ${P ? `<div class="fi"><h3>Ítems</h3><p id="ih"></p><div id="il"></div><button type="button" class="add" data-ai>${PLUS}Agregar ítem</button></div>` : ''}
+      ${!M ? `<div class="fi"><h3>Ítems</h3><p id="ih"></p><div id="il"></div><button type="button" class="add" data-ai>${PLUS}Agregar ítem</button></div>` : ''}
       <label>Notas<textarea name="notes" maxlength="2000">${esc(i.notes)}</textarea></label><p class="warn" id="w" role="alert"></p>
       <button class="btn">Guardar</button>${old && M ? '<button type="button" class="btn alt" data-ics>Añadir al calendario del celular</button>' : ''}
       ${old && old.rep && d ? `<button type="button" class="btn del" data-skip>${span(old) ? 'Quitar solo esta fecha' : 'Quitar solo este día'}</button>` : ''}${old ? `<button type="button" class="btn del" data-del>${old.rep ? 'Eliminar todas las repeticiones' : 'Eliminar'}</button>` : ''}</form>`;
-      const f = dlg.querySelector('form'), read = () => { for (const [k, v] of new FormData(f)) if (k !== 'all') i[k] = v.trim(); if (M) all = f.all.checked; if (!i.rep) i.until = ''; if (P) i.sub = [...f.querySelectorAll('.ir')].map(r => ({ i: r.dataset.i, n: r.firstChild.value.trim() })).filter(x => x.n); };
+      const f = dlg.querySelector('form'), read = () => { for (const [k, v] of new FormData(f)) if (k !== 'all') i[k] = v.trim(); if (M) all = f.all.checked; if (!i.rep) i.until = ''; if (!M) i.sub = [...f.querySelectorAll('.ir')].map(r => ({ i: r.dataset.i, n: r.firstChild.value.trim() })).filter(x => x.n); };
       const fin = n => { const e = mins(i.start) + n; i.to = add(i.date, Math.floor(e / 1440)); i.end = `${String(Math.floor(e % 1440 / 60)).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`; f.to.value = i.to; f.end.value = i.end; };
       const fila = (x = { i: 'i' + Math.random().toString(36).slice(2, 9), n: '' }) => { const r = document.createElement('div'); r.className = 'ir'; r.dataset.i = x.i; r.innerHTML = `<input maxlength="140" autocomplete="off" aria-label="Ítem" placeholder="Paso o parte de la tarea" enterkeyhint="next" value="${esc(x.n)}"><button type="button" class="ic" data-ri aria-label="Quitar ítem"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`; $('#il').append(r); return r.firstChild; };
       const pista = () => { const n = i.sub?.length || 0; $('#ih').textContent = n ? `Cada ítem suma ${n === 1 ? 'el 100' : (100 / n).toFixed(1).replace('.0', '').replace('.', ',')} % del avance.` : 'Divide la tarea en partes para ver su porcentaje de avance.'; };
-      if (P) { (i.sub || []).forEach(fila); f.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest('.ir')) { e.preventDefault(); const n = e.target.closest('.ir').nextElementSibling; if (n) n.firstChild.focus(); else if (e.target.value.trim()) fila().focus(); } }); }
+      if (!M) { (i.sub || []).forEach(fila); f.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest('.ir')) { e.preventDefault(); const n = e.target.closest('.ir').nextElementSibling; if (n) n.firstChild.focus(); else if (e.target.value.trim()) fila().focus(); } }); }
       const check = e => {
         // Al mover el inicio, el fin se mueve igual y conserva la duración.
         const p = M && i.date && i.to && i.start && i.end ? { d: diff(i.date, i.to), n: largo() } : null; read(); const k = e?.target?.name;
         if (p && k === 'date' && i.date) { i.to = add(i.date, Math.max(0, p.d)); f.to.value = i.to; }
         if (p && k === 'start' && i.start && !all && p.n > 0) fin(p.n);
-        f.querySelectorAll('[data-dt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dt === i.date)); if (P) pista(); else $('#ul').hidden = !i.rep; const w = $('#w'); w.textContent = ''; if (!M) return;
+        f.querySelectorAll('[data-dt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dt === i.date)); if (!M) pista(); if (!P) $('#ul').hidden = !i.rep; const w = $('#w'); w.textContent = ''; if (!M) return;
         f.querySelectorAll('[data-h]').forEach(l => { l.hidden = all; l.querySelector('input').disabled = all; l.parentNode.classList.toggle('solo', all); }); f.to.min = i.date;
         if (!i.date || !i.to || (!all && !(i.start && i.end))) return;
         const L = largo(); f.querySelectorAll('[data-du]').forEach(b => b.setAttribute('aria-pressed', L === +b.dataset.du && all === +b.dataset.du >= 1440));
@@ -279,7 +295,7 @@
         if (i.until && i.until < i.date) return w.textContent = 'La fecha final debe ser posterior al inicio.';
         for (const k of ['until', 'place', 'notes', 'start', 'end', 'rep']) if (!i[k]) delete i[k];
         if (P) for (const k of ['date', 'rep', 'start', 'end', 'until', 'place']) delete i[k];
-        if (!P || !i.sub.length) delete i.sub;
+        if (M || !i.sub?.length) delete i.sub;
         if (!old) { i.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); i.ord = Date.now(); if (view !== 'reu' && !P) day = i.date; }
         dlg.close(); put(i); toast(old ? 'Cambios guardados' : M ? 'Evento programado' : P ? 'Pendiente agregada' : 'Tarea agregada');
       };
@@ -317,10 +333,10 @@
       for (let n = 0; ; n++) {
         const r = await gh(); if (r.status === 401 || r.status === 403) throw Error('auth'); if (!r.ok && r.status !== 404) throw Error(r.status);
         const j = r.ok ? await r.json() : null, remote = j ? JSON.parse(un64(j.content)) : empty();
-        const before = JSON.stringify(db); db = merge(db, remote); persist();
+        const before = JSON.stringify(db); db = prune(merge(db, remote), add(today(), -90)); persist();
         if (JSON.stringify(db) !== before && !dlg.open && document.activeElement?.tagName !== 'INPUT') render();
         if (j && same(db, remote)) break;
-        const w = await gh({ method: 'PUT', body: JSON.stringify({ message: 'Actualizar agenda', content: b64(JSON.stringify(db, null, 1)), ...(j && { sha: j.sha }) }) });
+        const w = await gh({ method: 'PUT', body: JSON.stringify({ message: 'Actualizar agenda', content: b64(JSON.stringify(db)), ...(j && { sha: j.sha }) }) });
         if (w.ok) break; if (w.status === 401 || w.status === 403 || w.status === 404) throw Error('auth');
         if ((w.status !== 409 && w.status !== 422) || n > 3) throw Error(w.status);
       }
@@ -344,7 +360,7 @@
     else if (s.fz) { fz = lim(fz + +s.fz, 4); if (fz < -1) fz = -1; localStorage.setItem('jgg.fz', fz); $('.hoja').style.setProperty('--fz', fz); app.querySelector('[data-fz="-1"]').disabled = fz <= -1; app.querySelector('[data-fz="1"]').disabled = fz >= 4; }
     else if ('share' in s) compartir();
     else if (s.mon) { const f = parse(day.slice(0, 8) + '01'); f.setMonth(f.getMonth() + +s.mon); day = iso(f).slice(0, 7) === today().slice(0, 7) ? today() : iso(f); go('mes', day, +s.mon); }
-    else if (s.pk) finish(s.pk, b); else if (s.sk) item(s.id, s.sk, b);
+    else if (s.pk) finish(s.pk, b); else if (s.sk) item(s.id, s.sk, s.d, b);
     else if (s.fold) { const c = !shut.delete(s.fold); if (c) shut.add(s.fold); localStorage.setItem('jgg.shut', JSON.stringify([...shut])); b.setAttribute('aria-expanded', !c); b.nextElementSibling.hidden = c; }
     else if (s.ck) tick(s.ck, s.d, b);
     else if (s.edit) edit(s.edit, null, s.d); else if (s.new) edit(null, s.new); else if (s.go) go(s.go);

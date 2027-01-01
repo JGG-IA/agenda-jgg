@@ -40,6 +40,8 @@
     }
     return out;
   }
+  // Las marcas de ítems diarios (`tarea|día|ítem`) solo se guardan unos meses; la de la tarea completa se conserva siempre.
+  const prune = (db, from) => { for (const k of Object.keys(db.done)) { const p = k.split('|'); if (p.length === 3 && p[1] < from) delete db.done[k]; } return db; };
   const same = (a, b) => JSON.stringify(merge(a, empty())) === JSON.stringify(merge(b, empty()));
   const BOOK = { Mt: 'Mateo', Mc: 'Marcos', Lc: 'Lucas', Jn: 'Juan' };
   const REF = /(Mt|Mc|Lc|Jn) (\d[\d,.\-–a-c]*)/;
@@ -63,6 +65,6 @@
     L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + e(it.title), 'TRIGGER:-PT15M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR');
     return L.join('\r\n') + '\r\n';
   }
-  const api = { iso, parse, add, diff, span, startOf, occurs, empty, merge, same, refQuery, refLong, ics };
+  const api = { iso, parse, add, diff, span, startOf, occurs, empty, merge, prune, same, refQuery, refLong, ics };
   if (typeof module !== 'undefined') module.exports = api; else g.Core = api;
 })(typeof window !== 'undefined' ? window : globalThis);
