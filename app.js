@@ -75,6 +75,15 @@
   const auto = s => { const t = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); return STK.find(x => x[1].test(t))?.[0] || ''; };
   const elegido = i => Object.hasOwn(STN, i.ic || '') ? i.ic : '';
   const stk = i => { const n = elegido(i) || auto(i.title); return n && n !== 'no' ? `<img class="stk" src="yo/${n}.webp" alt="" loading="lazy">` : ''; };
+  // Icono del título: se guarda como un elemento más para que pase a los otros dispositivos.
+  const marca = () => { const n = db.items.marca?.ic; return n !== 'no' && Object.hasOwn(STN, n || '') ? n : 'cara'; };
+  const pintaMarca = () => { const m = $('#logo img'), n = marca(); if (m.getAttribute('src') !== `yo/${n}.webp`) m.src = `yo/${n}.webp`; m.className = n === 'cara' ? '' : 'st'; };
+  function elegirMarca() {
+    const { no, ...L } = STN, a = marca();
+    dlg.innerHTML = `<form method="dialog"><div class="sh"><h2>Icono del título</h2><button class="ic" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="sg alto" role="radiogroup" aria-label="Icono del título">${[['cara', 'Mi cara'], ...Object.entries(L)].map(([k, v]) => `<label><input type="radio" name="ic" value="${k}" ${k === a ? 'checked' : ''}><img src="yo/${k}.webp" alt="" loading="lazy"><span>${v}</span></label>`).join('')}</div><button class="btn">Listo</button></form>`;
+    dlg.querySelector('form').onchange = e => put({ id: 'marca', t: 'conf', ic: e.target.value });
+    dlg.showModal(); dlg.querySelector(':checked').focus();
+  }
   function layout() {
     const h = $('.hero'); if (!h) return; const H = $('.top').offsetHeight + h.offsetHeight, lim = { hoy: 192, mes: 160, eva: 60 }[view] || 84;
     scene.style.height = H + 'px'; scene.style.setProperty('--up', Math.max(30, H - lim - 58 - 88) + 'px');
@@ -140,7 +149,7 @@
     const T = of(d, 'task'), M = of(d, 'meet'), g = gospel(d);
     const add2 = `<button class="add" data-new="meet">${PLUS}Programar evento</button>`;
     return `${token && !bad ? '' : '<div class="link"><h2>Conecta tu agenda</h2><p>Hazlo una vez para ver aquí tus tareas y eventos guardados.</p><button class="btn" data-go="aju">Conectar</button></div>'}${g?.o ? `<p class="info">${esc(g.o.join(' · '))}</p>` : ''}${g?.x ? `<p class="info">${esc(g.x)}</p>` : ''}
-      <div class="cols ${M.length ? 'has' : ''}"><div class="c1 cua"><div><div class="stick"><div class="sec"><h2>Tareas diarias</h2><span id="tn">${taskNote(d)}</span></div>${T.length ? `<div class="path" style="--p:${pct(d)}"><i></i></div>` : ''}</div><div class="list">${T.map((i, n) => taskRow(i, d, n)).join('')}<button class="add" data-new="task">${PLUS}Agregar tarea diaria</button></div></div><div class="pend">${pendBox()}</div></div>
+      <div class="cols ${M.length ? 'has' : ''}"><div class="c1"><div class="cua"><div class="stick"><div class="sec"><h2>Tareas diarias</h2><span id="tn">${taskNote(d)}</span></div>${T.length ? `<div class="path" style="--p:${pct(d)}"><i></i></div>` : ''}</div><div class="list">${T.map((i, n) => taskRow(i, d, n)).join('')}<button class="add" data-new="task">${PLUS}Agregar tarea diaria</button></div></div><div class="cua pend">${pendBox()}</div></div>
       <div class="c2"><div class="sec"><h2>Eventos</h2><span>${M.length || ''}</span></div><div class="list">${M.map((i, n) => meetRow(i, d, n)).join('')}${add2}</div></div></div>`;
   }
   const dayNav = () => `<div class="dn"><button class="ic" data-day="${add(day, -1)}" aria-label="Día anterior">${ARR(0)}</button><h1>${nice(day)}<small>${day === today() ? 'Hoy' : day === add(today(), 1) ? 'Mañana' : day === add(today(), -1) ? 'Ayer' : day.slice(0, 4)}</small></h1>${day !== today() ? `<button class="ic" data-day="${today()}" aria-label="Volver a hoy"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5"/></svg></button>` : ''}<button class="ic" data-day="${add(day, 1)}" aria-label="Día siguiente">${ARR(1)}</button></div>`;
@@ -189,6 +198,7 @@
       return `<section class="hero next"><h1 class="big">Ajustes</h1></section><section class="body masa"><section class="card"><h2>Mi agenda en todos mis dispositivos</h2>${token && !bad ? `<p>Este dispositivo está conectado. Los cambios se guardan en tu repositorio privado de GitHub.</p><button class="btn" data-act="sync">Sincronizar ahora</button><button class="btn alt" data-act="off">Desconectar este dispositivo</button>` :
         `<p>${bad ? 'La clave guardada venció o no tiene permiso. Pega una nueva; tu agenda sigue en este dispositivo. ' : ''}Conecta este dispositivo una sola vez para ver tus tareas y eventos desde cualquier lugar.</p><ol><li>Abre <a target="_blank" rel="noopener" href="https://github.com/settings/personal-access-tokens/new?name=Agenda+JGG&amp;description=Clave+de+AGENDA+JGG&amp;target_name=JGG-IA&amp;expires_in=365&amp;contents=write">crear mi clave en GitHub</a>. El nombre, la duración y el permiso ya vienen puestos.</li><li>En «Repository access» elige «Only select repositories» y marca <b>agenda-jgg-datos</b>.</li><li>Toca «Generate token», copia la clave y pégala aquí.</li></ol><form id="tk"><label>Clave de GitHub<input name="t" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="github_pat_…"></label><button class="btn">Conectar</button></form><p style="margin:12px 0 0">La clave queda solo en este dispositivo. No la uses en equipos compartidos.</p>`}</section>
       <section class="card" style="--n:1"><h2>Lo que se repite</h2>${S.map(i => `<button class="rp" data-edit="${esc(i.id)}" data-d=""><b>${esc(i.title)}</b><small>${REP[i.rep]}${i.start ? ' · ' + h12(i.start) : ''}${i.until ? ' · hasta el ' + nice(i.until).replace(/^\S+ /, '') : ''}</small></button>`).join('') || '<p style="margin:0">Aún no hay tareas ni eventos repetidos.</p>'}</section>
+      <section class="card" style="--n:1"><h2>Icono del título</h2><p>Elige el dibujo que acompaña a AGENDA JGG. También puedes cambiarlo tocando el título.</p><button class="btn alt" data-act="marca">Cambiar icono</button></section>
       <section class="card" style="--n:2"><h2>Copia de seguridad</h2><p>Guarda un archivo con toda tu agenda o recupera uno anterior.</p><button class="btn alt" data-act="exp">Descargar copia</button><button class="btn alt" data-act="imp">Recuperar copia</button><input id="fi" type="file" accept="application/json,.json" hidden></section>
       <section class="card" style="--n:3"><h2>Sobre los evangelios</h2><p>Citas de 2027 comparadas con el Ordo Colombiano de la Conferencia Episcopal hasta el 27 de noviembre. Desde el 28 de noviembre siguen el leccionario común. Cuando hay dos citas unidas por «o», ambas son válidas.</p><p>El texto es de la Sagrada Biblia traducida por Félix Torres Amat, edición católica de 1836 de uso libre, tomada de Wikisource y con la ortografía actualizada.</p><a href="Calendario-Evangelios-2027-Colombia.pdf" target="_blank">Calendario 2027 en PDF para imprimir</a></section></section>`;
     }
@@ -199,6 +209,7 @@
     box.innerHTML = o || (s ? '<p class="empty">Ningún evento coincide con la búsqueda.</p>' : '');
   }
   function render() {
+    pintaMarca();
     document.body.dataset.c = color(sceneDay());
     document.querySelector('meta[name=theme-color]').content = { G: '#b5e0d3', W: '#f5c4b3', R: '#f9c096', V: '#cdc1f1' }[document.body.dataset.c];
     document.body.dataset.v = view; app.innerHTML = V[view](); const ac = $('.ms [aria-current]'); if (ac) ac.parentNode.scrollLeft = ac.offsetLeft - ac.parentNode.clientWidth / 2 + ac.offsetWidth / 2; if (view === 'reu') meetList(); layout(); sun(sceneDay());
@@ -383,7 +394,7 @@
     else if (s.pk) finish(s.pk, b); else if (s.sk) item(s.id, s.sk, s.d, b);
     else if (s.fold) { const c = !shut.delete(s.fold); if (c) shut.add(s.fold); localStorage.setItem('jgg.shut', JSON.stringify([...shut])); b.setAttribute('aria-expanded', !c); b.nextElementSibling.hidden = c; }
     else if (s.ck) tick(s.ck, s.d, b);
-    else if (s.edit) edit(s.edit, null, s.d); else if (s.new) edit(null, s.new); else if (s.go) go(s.go);
+    else if (s.edit) edit(s.edit, null, s.d); else if (s.new) edit(null, s.new); else if (s.act === 'marca') elegirMarca(); else if (s.go) go(s.go);
     else if (s.act === 'sync') sync(); else if (s.act === 'exp') file(JSON.stringify(db, null, 1), `agenda-jgg-${today()}.json`, 'application/json');
     else if (s.act === 'imp') $('#fi').click();
     else if (s.act === 'off') { if (s.sure) { token = ''; localStorage.removeItem('jgg.token'); db = empty(); localStorage.removeItem('jgg.data'); status('', 'Conectar'); render(); toast('Dispositivo desconectado'); } else { s.sure = 1; b.textContent = 'Toca otra vez: se borra la agenda de este dispositivo'; } }
@@ -399,7 +410,7 @@
     else { token = ''; b.disabled = false; b.textContent = 'Conectar'; status('', 'Conectar'); toast(r === 'auth' ? 'GitHub no aceptó la clave. Revisa el repositorio y el permiso Contents.' : 'No se pudo conectar. Revisa tu internet e intenta de nuevo.'); }
   });
   document.querySelector('.tabs').onclick = e => { const b = e.target.closest('[data-v]'); if (b) go(b.dataset.v, ['hoy', 'eva'].includes(b.dataset.v) && view === b.dataset.v ? today() : null); };
-  $('#gear').onclick = () => go('aju');
+  $('#gear').onclick = () => go('aju'); $('#logo').onclick = elegirMarca;
   // Flechas del teclado en el computador
   addEventListener('keydown', e => { if (dlg.open || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input,select,textarea') || !/^Arrow(Left|Right)$/.test(e.key)) return; const n = e.key === 'ArrowLeft' ? -1 : 1; if (view === 'hoy' || view === 'eva') go(view, add(day, n)); else if (view === 'mes') app.querySelector(`[data-mon="${n}"]`).click(); });
   $('#fab').onclick = () => edit(null, view === 'reu' ? 'meet' : 'task');
