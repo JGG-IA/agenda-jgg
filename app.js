@@ -107,7 +107,14 @@
   const taskNote = d => { const T = of(d, 'task'), n = T.filter(i => isDone(i, d)).length, s = d === today() ? streak() : 0; return !T.length ? '' : n === T.length ? (s > 1 ? `Racha de ${s} días` : 'Día completo') : `${n} de ${T.length}`; };
   // Pendientes: no tienen fecha. Siguen en la lista hasta que se realizan (`fin` guarda cuándo).
   const pend = () => Object.values(db.items).filter(i => i.t === 'pend' && !i.del && !i.fin).sort((a, b) => (a.ord || 0) - (b.ord || 0));
-  const pendRow = (i, n) => `<div class="row" style="--n:${n + 1}"><button class="ck" role="checkbox" aria-checked="false" aria-label="${esc(i.title)}: realizada" data-pk="${esc(i.id)}"><i>${CHECK}</i></button><button class="tx" data-edit="${esc(i.id)}" data-d=""><b>${esc(i.title)}</b>${i.notes ? `<small>${esc(i.notes)}</small>` : ''}</button></div>`;
+  // Ítems: cada uno guarda su marca aparte (`tarea|ítem`), así dos dispositivos no se pisan. Todos pesan igual.
+  const subOn = (i, x) => !!db.done[i.id + '|' + x.i]?.v;
+  const avance = i => { const t = i.sub?.length || 0, n = t ? i.sub.filter(x => subOn(i, x)).length : 0; return { t, n, p: t ? Math.round(n / t * 100) : 0 }; };
+  const avTxt = a => `<b>${a.p} %</b> · ${a.n} de ${a.t} ítem${a.t > 1 ? 's' : ''}`;
+  const shut = new Set(load('jgg.shut', []));
+  const pendRow = (i, n) => { const a = avance(i), c = shut.has(i.id);
+    return `<div class="pt" style="--n:${n + 1}"><div class="row"><button class="ck" role="checkbox" aria-checked="false" aria-label="${esc(i.title)}: realizada" data-pk="${esc(i.id)}"><i>${CHECK}</i></button><button class="tx" data-edit="${esc(i.id)}" data-d=""><b>${esc(i.title)}</b>${i.notes ? `<small>${esc(i.notes)}</small>` : ''}</button></div>
+      ${a.t ? `<button class="av" data-fold="${esc(i.id)}" aria-expanded="${!c}"><span class="bar" style="--p:${a.p}"><i></i></span><span class="avt">${avTxt(a)}</span>${ARR(1)}</button><div class="its" ${c ? 'hidden' : ''}>${i.sub.map(x => `<button class="it" role="checkbox" aria-checked="${subOn(i, x)}" data-sk="${esc(x.i)}" data-id="${esc(i.id)}"><i>${CHECK}</i><span>${esc(x.n)}</span></button>`).join('')}</div>` : ''}</div>`; };
   const pendBox = () => { const L = pend(); return `<div class="sec"><h2>Tareas pendientes</h2><span id="pn">${L.length || ''}</span></div><div class="list">${L.map(pendRow).join('')}<button class="add" data-new="pend">${PLUS}Agregar pendiente</button></div>`; };
   function dayBody(d) {
     const T = of(d, 'task'), M = of(d, 'meet'), g = gospel(d);
@@ -197,12 +204,20 @@
     fly(btn, () => { rise(); if (p === 100) { const s = $('.sun'); setTimeout(() => burst(visible(s) ? s : $('.path i'), 34), 500); toast('¡Día completo!'); } });
   }
   // Al realizar una pendiente, se va de la lista. Se puede deshacer.
-  function finish(id, btn) {
+  function item(id, sub, btn) {
+    const it = db.items[id], k = id + '|' + sub, v = !db.done[k]?.v; if (!it || it.fin) return; db.done[k] = { v, u: stamp(db.done[k]) };
+    try { persist(); } catch { toast('No hay espacio para guardar en este dispositivo'); } queue();
+    const r = btn.closest('.pt'), a = avance(it); btn.setAttribute('aria-checked', v); r.querySelector('.bar').style.setProperty('--p', a.p); r.querySelector('.avt').innerHTML = avTxt(a);
+    if (v) { navigator.userActivation?.hasBeenActive && navigator.vibrate?.(14); burst(btn.querySelector('i'), 7, '#ffc65c'); }
+    if (a.n === a.t) setTimeout(() => { const n = db.items[id], b = app.querySelector(`[data-pk="${CSS.escape(id)}"]`); if (b && n && avance(n).n === avance(n).t) finish(id, b, k); }, calm.matches ? 0 : 500);
+  }
+  // `last`: ítem que completó la tarea; al deshacer se desmarca.
+  function finish(id, btn, last) {
     const it = db.items[id]; if (!it || it.fin) return; db.items[id] = { ...it, fin: today(), u: stamp(it) };
     try { persist(); } catch { toast('No hay espacio para guardar en este dispositivo'); } queue();
-    const r = btn.closest('.row'), h = r.offsetHeight, end = () => { r.remove(); const p = $('#pn'); if (p) p.textContent = pend().length || ''; };
+    const r = btn.closest('.pt'), h = r.offsetHeight, end = () => { r.remove(); const p = $('#pn'); if (p) p.textContent = pend().length || ''; };
     btn.setAttribute('aria-checked', true); r.classList.add('done'); btn.classList.add('hit'); navigator.userActivation?.hasBeenActive && navigator.vibrate?.(14); burst(btn, 9, '#ffc65c');
-    toast('Pendiente realizada', () => { const { fin, ...o } = db.items[id]; put(o); });
+    toast(last ? '¡100 %! Pendiente realizada' : 'Pendiente realizada', () => { if (last) db.done[last] = { v: false, u: stamp(db.done[last]) }; const { fin, ...o } = db.items[id]; put(o); });
     if (calm.matches) end(); else { r.style.overflow = 'hidden'; r.style.minHeight = 0; r.animate([{ height: h + 'px', opacity: 1, transform: 'none' }, { height: h + 'px', opacity: 0, transform: 'translateX(50px)', offset: .6 }, { height: 0, opacity: 0, transform: 'translateX(50px)' }], { duration: 520, delay: 380, easing: 'ease-in-out', fill: 'forwards' }); setTimeout(end, 900); }
   }
   const visible = e => e.getBoundingClientRect().bottom > 30;
@@ -232,17 +247,21 @@
       ${P ? '' : `${M ? `<label class="sw"><span>Todo el día</span><input name="all" type="checkbox" role="switch" ${all ? 'checked' : ''}></label><div class="pair"><label>Empieza<input name="date" type="date" required value="${i.date}"></label><label data-h>Hora de inicio<input name="start" type="time" required value="${i.start}"></label></div>` : `<label>${i.rep ? 'Empieza el' : 'Fecha'}<input name="date" type="date" required value="${i.date}"></label>`}<div class="chips">${[['Hoy', today()], ['Mañana', add(today(), 1)], ['Próximo lunes', add(today(), (8 - parse(today()).getDay()) % 7 || 7)]].map(c => `<button type="button" data-dt="${c[1]}" aria-pressed="${i.date === c[1]}">${c[0]}</button>`).join('')}</div>
       ${M ? `<div class="pair"><label>Termina<input name="to" type="date" required value="${i.to}"></label><label data-h>Hora de fin<input name="end" type="time" required value="${i.end}"></label></div><div class="chips" role="group" aria-label="Duración">${CH.map(c => `<button type="button" data-du="${c[1]}">${c[0]}</button>`).join('')}</div><label>Lugar o enlace<input name="place" maxlength="300" autocomplete="off" value="${esc(i.place)}"></label>` : `<label>Hora (opcional)<input name="start" type="time" value="${i.start || ''}"></label>`}
       <div class="pair"><label>Repetir<select name="rep">${Object.entries(REP).map(([k, v]) => `<option value="${k}" ${k === (i.rep || '') ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label ${i.rep ? '' : 'hidden'} id="ul">Hasta (opcional)<input name="until" type="date" value="${i.until || ''}"></label></div>`}
+      ${P ? `<div class="fi"><h3>Ítems</h3><p id="ih"></p><div id="il"></div><button type="button" class="add" data-ai>${PLUS}Agregar ítem</button></div>` : ''}
       <label>Notas<textarea name="notes" maxlength="2000">${esc(i.notes)}</textarea></label><p class="warn" id="w" role="alert"></p>
       <button class="btn">Guardar</button>${old && M ? '<button type="button" class="btn alt" data-ics>Añadir al calendario del celular</button>' : ''}
       ${old && old.rep && d ? `<button type="button" class="btn del" data-skip>${span(old) ? 'Quitar solo esta fecha' : 'Quitar solo este día'}</button>` : ''}${old ? `<button type="button" class="btn del" data-del>${old.rep ? 'Eliminar todas las repeticiones' : 'Eliminar'}</button>` : ''}</form>`;
-      const f = dlg.querySelector('form'), read = () => { for (const [k, v] of new FormData(f)) if (k !== 'all') i[k] = v.trim(); if (M) all = f.all.checked; if (!i.rep) i.until = ''; };
+      const f = dlg.querySelector('form'), read = () => { for (const [k, v] of new FormData(f)) if (k !== 'all') i[k] = v.trim(); if (M) all = f.all.checked; if (!i.rep) i.until = ''; if (P) i.sub = [...f.querySelectorAll('.ir')].map(r => ({ i: r.dataset.i, n: r.firstChild.value.trim() })).filter(x => x.n); };
       const fin = n => { const e = mins(i.start) + n; i.to = add(i.date, Math.floor(e / 1440)); i.end = `${String(Math.floor(e % 1440 / 60)).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`; f.to.value = i.to; f.end.value = i.end; };
+      const fila = (x = { i: 'i' + Math.random().toString(36).slice(2, 9), n: '' }) => { const r = document.createElement('div'); r.className = 'ir'; r.dataset.i = x.i; r.innerHTML = `<input maxlength="140" autocomplete="off" aria-label="Ítem" placeholder="Paso o parte de la tarea" enterkeyhint="next" value="${esc(x.n)}"><button type="button" class="ic" data-ri aria-label="Quitar ítem"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`; $('#il').append(r); return r.firstChild; };
+      const pista = () => { const n = i.sub?.length || 0; $('#ih').textContent = n ? `Cada ítem suma ${n === 1 ? 'el 100' : (100 / n).toFixed(1).replace('.0', '').replace('.', ',')} % del avance.` : 'Divide la tarea en partes para ver su porcentaje de avance.'; };
+      if (P) { (i.sub || []).forEach(fila); f.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest('.ir')) { e.preventDefault(); const n = e.target.closest('.ir').nextElementSibling; if (n) n.firstChild.focus(); else if (e.target.value.trim()) fila().focus(); } }); }
       const check = e => {
         // Al mover el inicio, el fin se mueve igual y conserva la duración.
         const p = M && i.date && i.to && i.start && i.end ? { d: diff(i.date, i.to), n: largo() } : null; read(); const k = e?.target?.name;
         if (p && k === 'date' && i.date) { i.to = add(i.date, Math.max(0, p.d)); f.to.value = i.to; }
         if (p && k === 'start' && i.start && !all && p.n > 0) fin(p.n);
-        f.querySelectorAll('[data-dt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dt === i.date)); if (!P) $('#ul').hidden = !i.rep; const w = $('#w'); w.textContent = ''; if (!M) return;
+        f.querySelectorAll('[data-dt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dt === i.date)); if (P) pista(); else $('#ul').hidden = !i.rep; const w = $('#w'); w.textContent = ''; if (!M) return;
         f.querySelectorAll('[data-h]').forEach(l => { l.hidden = all; l.querySelector('input').disabled = all; l.parentNode.classList.toggle('solo', all); }); f.to.min = i.date;
         if (!i.date || !i.to || (!all && !(i.start && i.end))) return;
         const L = largo(); f.querySelectorAll('[data-du]').forEach(b => b.setAttribute('aria-pressed', L === +b.dataset.du && all === +b.dataset.du >= 1440));
@@ -260,12 +279,15 @@
         if (i.until && i.until < i.date) return w.textContent = 'La fecha final debe ser posterior al inicio.';
         for (const k of ['until', 'place', 'notes', 'start', 'end', 'rep']) if (!i[k]) delete i[k];
         if (P) for (const k of ['date', 'rep', 'start', 'end', 'until', 'place']) delete i[k];
+        if (!P || !i.sub.length) delete i.sub;
         if (!old) { i.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); i.ord = Date.now(); if (view !== 'reu' && !P) day = i.date; }
         dlg.close(); put(i); toast(old ? 'Cambios guardados' : M ? 'Evento programado' : P ? 'Pendiente agregada' : 'Tarea agregada');
       };
       f.onclick = e => {
         const b = e.target.closest('button'); if (!b) return;
         if ('x' in b.dataset) dlg.close();
+        if ('ai' in b.dataset) { const v = [...f.querySelectorAll('.ir input')].find(x => !x.value.trim()); (v || fila()).focus(); }
+        if ('ri' in b.dataset) { b.closest('.ir').remove(); check(); }
         if (b.dataset.dt) { f.date.value = b.dataset.dt; check({ target: f.date }); }
         if (b.dataset.du) { const n = +b.dataset.du; read(); i.date ||= day; f.date.value = i.date; i.start ||= '09:00'; f.start.value = i.start; f.all.checked = all = n >= 1440; if (all) { i.to = add(i.date, n / 1440 - 1); f.to.value = i.to; if (!i.end) f.end.value = i.end = '10:00'; } else fin(n); check(); }
         if (b.dataset.t && b.dataset.t !== i.t) { read(); i.t = b.dataset.t; if (i.t === 'meet') { i.start ||= '09:00'; i.end = ''; i.to = i.date; all = false; const e = Math.min(1439, mins(i.start) + 60); i.end = `${String(Math.floor(e / 60)).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`; } else { i.start = i.end = ''; i.to = i.date; all = false; delete i.place; } i.rep = i.t === 'task' ? 'daily' : ''; i.until = ''; draw(); }
@@ -322,7 +344,8 @@
     else if (s.fz) { fz = lim(fz + +s.fz, 4); if (fz < -1) fz = -1; localStorage.setItem('jgg.fz', fz); $('.hoja').style.setProperty('--fz', fz); app.querySelector('[data-fz="-1"]').disabled = fz <= -1; app.querySelector('[data-fz="1"]').disabled = fz >= 4; }
     else if ('share' in s) compartir();
     else if (s.mon) { const f = parse(day.slice(0, 8) + '01'); f.setMonth(f.getMonth() + +s.mon); day = iso(f).slice(0, 7) === today().slice(0, 7) ? today() : iso(f); go('mes', day, +s.mon); }
-    else if (s.pk) finish(s.pk, b);
+    else if (s.pk) finish(s.pk, b); else if (s.sk) item(s.id, s.sk, b);
+    else if (s.fold) { const c = !shut.delete(s.fold); if (c) shut.add(s.fold); localStorage.setItem('jgg.shut', JSON.stringify([...shut])); b.setAttribute('aria-expanded', !c); b.nextElementSibling.hidden = c; }
     else if (s.ck) tick(s.ck, s.d, b);
     else if (s.edit) edit(s.edit, null, s.d); else if (s.new) edit(null, s.new); else if (s.go) go(s.go);
     else if (s.act === 'sync') sync(); else if (s.act === 'exp') file(JSON.stringify(db, null, 1), `agenda-jgg-${today()}.json`, 'application/json');
