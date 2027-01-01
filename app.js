@@ -61,7 +61,7 @@
   const me = $('#me');
   function yo(d, p) {
     const libre = isHol(d) || parse(d).getDay() === 6; // entre semana, el día avanza como una producción
-    const n = view === 'hoy' ? p <= 0 ? 'cafe' : libre ? (p < 50 ? 'plantas' : p < 100 ? 'bici' : 'fiesta') : p < 25 ? 'guion' : p < 50 ? 'accion' : p < 75 ? 'camara' : p < 100 ? 'edicion' : 'wrap' : view === 'eva' ? 'leer' : view === 'mes' ? 'caminata' : view === 'aju' ? 'laptop' : $('.hero .cd') ? 'carro' : 'dormido';
+    const n = view === 'hoy' ? p <= 0 ? 'cafe' : libre ? (p < 50 ? 'plantas' : p < 100 ? 'bici' : 'fiesta') : p < 25 ? 'guion' : p < 50 ? 'accion' : p < 75 ? 'camara' : p < 100 ? 'edicion' : 'wrap' : view === 'eva' ? 'leer' : view === 'mes' ? 'caminata' : view === 'aju' ? 'laptop' : view === 'not' ? 'cafe' : $('.hero .cd') ? 'carro' : 'dormido';
     if (me.dataset.n === n) return; me.dataset.n = n; me.src = `yo/${n}.webp`;
     if (!calm.matches) me.animate([{ scale: .5, opacity: 0 }, { scale: 1, opacity: 1 }], { duration: 520, easing: 'cubic-bezier(.3,1.6,.5,1)' });
   }
@@ -145,11 +145,36 @@
   const pend = () => Object.values(db.items).filter(i => i.t === 'pend' && !i.del && !i.fin).sort((a, b) => (a.ord || 0) - (b.ord || 0));
   const pendRow = (i, n) => `<div class="pt" style="--n:${n + 1}"><div class="row"><button class="ck" role="checkbox" aria-checked="false" aria-label="${esc(i.title)}: realizada" data-pk="${esc(i.id)}"><i>${CHECK}</i></button><button class="tx" data-edit="${esc(i.id)}" data-d="">${stk(i)}<b>${esc(i.title)}</b>${i.notes ? `<small>${esc(i.notes)}</small>` : ''}</button></div>${avBox(i)}</div>`;
   const pendBox = () => { const L = pend(); return `<div class="sec"><h2>Tareas pendientes</h2><span id="pn">${L.length || ''}</span></div><div class="list">${L.map(pendRow).join('') || '<div class="nada"><img src="yo/dormido.webp" alt=""><p><b>Nada pendiente</b>Puedes descansar tranquilo.</p></div>'}<button class="add" data-new="pend">${PLUS}Agregar pendiente</button></div>`; };
+  // Frase del día: cambia cada día y es la misma en todos los dispositivos.
+  const frase = d => FRASES[((diff('2027-01-01', d) % FRASES.length) + FRASES.length) % FRASES.length];
+  const fraseBox = d => `<figure class="frase"><div class="aur"><svg viewBox="0 0 120 120">${Array.from({ length: 12 }, (_, n) => `<path transform="rotate(${n * 30} 60 60)" d="M60 3l1.900 4.300 4.700.5-3.500 3.100 1 4.600-4.100-2.400-4.100 2.400 1-4.600-3.500-3.100 4.700-.5z"/>`).join('')}</svg><img src="yo/virgen.webp" alt=""></div><figcaption>Frase del día</figcaption><blockquote>${esc(frase(d))}</blockquote><cite>Tratado de la Verdadera Devoción a María<span>San Luis María de Montfort</span></cite><button class="ic" data-frase aria-label="Compartir la frase">${SHARE}</button></figure>`;
+  // Notas importantes: no tienen fecha y siguen ahí hasta que se eliminan.
+  const TONO = { a: 'Amarillo', r: 'Rosado', v: 'Verde', z: 'Azul', m: 'Morado' };
+  const tono = i => Object.hasOwn(TONO, i.c || '') ? i.c : 'a';
+  const notas = () => Object.values(db.items).filter(i => i.t === 'nota' && !i.del).sort((a, b) => (b.ord || 0) - (a.ord || 0));
+  const fecha = d => { const x = parse(d); return `${x.getDate()} de ${MES[x.getMonth()]}${d.slice(0, 4) === today().slice(0, 4) ? '' : ' de ' + d.slice(0, 4)}`; };
+  const notaBtn = i => `<button class="nt" data-nota="${esc(i.id)}"><span>${esc(i.txt)}</span></button>`;
+  const notasBox = () => { const L = notas(); return `<div class="notas"><div class="sec"><h2>Notas importantes</h2>${L.length ? `<button class="ver" data-go="not">Ver todas (${L.length})</button>` : ''}</div><div class="tira"><button class="nt mas" data-nota="">${PLUS}<span>${L.length ? 'Nueva nota' : 'Escribe aquí lo que no quieres olvidar'}</span></button>${L.slice(0, 8).map(i => `<div class="pos" data-t="${tono(i)}">${notaBtn(i)}</div>`).join('')}</div></div>`; };
+  function editNota(id) {
+    const old = db.items[id], i = old || { c: 'a', txt: '' };
+    dlg.innerHTML = `<form><div class="sh"><h2>${old ? 'Editar nota' : 'Nueva nota'}</h2><button type="button" class="ic" data-x aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pos hj" data-t="${tono(i)}"><textarea name="txt" maxlength="4000" aria-label="Nota" placeholder="Escribe tu nota">${esc(i.txt)}</textarea></div><div class="tonos" role="radiogroup" aria-label="Color de la nota">${Object.entries(TONO).map(([k, v]) => `<label class="pos" data-t="${k}"><input type="radio" name="c" value="${k}" aria-label="${v}" ${k === tono(i) ? 'checked' : ''}></label>`).join('')}</div><p class="warn" id="w" role="alert"></p><button class="btn">Guardar</button>${old ? '<button type="button" class="btn del" data-del>Eliminar nota</button>' : ''}</form>`;
+    const f = dlg.querySelector('form');
+    f.onchange = () => { f.querySelector('.hj').dataset.t = f.c.value; };
+    f.onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('x' in b.dataset) dlg.close(); if ('del' in b.dataset) { dlg.close(); quitarNota(id); } };
+    f.onsubmit = e => {
+      e.preventDefault(); const txt = f.txt.value.trim(); if (!txt) { $('#w').textContent = 'Escribe la nota.'; return f.txt.focus(); }
+      dlg.close(); put(old ? { ...db.items[id], t: 'nota', txt, c: f.c.value } : { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), t: 'nota', txt, c: f.c.value, date: today(), ord: Date.now() }); toast(old ? 'Cambios guardados' : 'Nota guardada');
+    };
+    dlg.showModal(); if (!old) f.txt.focus();
+  }
+  // Se elimina de una vez, pero por unos segundos se puede deshacer.
+  function quitarNota(id) { const o = db.items[id]; if (!o || o.del) return; put({ id, t: 'nota', del: true }); toast('Nota eliminada', () => put({ ...o })); }
+  const tareas = d => d === today() ? 'de HOY' : 'del día';
   function dayBody(d) {
     const T = of(d, 'task'), M = of(d, 'meet'), g = gospel(d);
     const add2 = `<button class="add" data-new="meet">${PLUS}Programar evento</button>`;
     return `${token && !bad ? '' : '<div class="link"><h2>Conecta tu agenda</h2><p>Hazlo una vez para ver aquí tus tareas y eventos guardados.</p><button class="btn" data-go="aju">Conectar</button></div>'}${g?.o ? `<p class="info">${esc(g.o.join(' · '))}</p>` : ''}${g?.x ? `<p class="info">${esc(g.x)}</p>` : ''}
-      <div class="cols ${M.length ? 'has' : ''}"><div class="c1"><div class="cua"><div class="stick"><div class="sec"><h2>Tareas diarias</h2><span id="tn">${taskNote(d)}</span></div>${T.length ? `<div class="path" style="--p:${pct(d)}"><i></i></div>` : ''}</div><div class="list">${T.map((i, n) => taskRow(i, d, n)).join('')}<button class="add" data-new="task">${PLUS}Agregar tarea diaria</button></div></div><div class="cua pend">${pendBox()}</div></div>
+      ${fraseBox(d)}${notasBox()}<div class="cols ${M.length ? 'has' : ''}"><div class="c1"><div class="cua"><div class="stick"><div class="sec"><h2>Tareas ${tareas(d)}</h2><span id="tn">${taskNote(d)}</span></div>${T.length ? `<div class="path" style="--p:${pct(d)}"><i></i></div>` : ''}</div><div class="list">${T.map((i, n) => taskRow(i, d, n)).join('')}<button class="add" data-new="task">${PLUS}Agregar tarea ${tareas(d)}</button></div></div><div class="cua pend">${pendBox()}</div></div>
       <div class="c2"><div class="sec"><h2>Eventos</h2><span>${M.length || ''}</span></div><div class="list">${M.map((i, n) => meetRow(i, d, n)).join('')}${add2}</div></div></div>`;
   }
   const dayNav = () => `<div class="dn"><button class="ic" data-day="${add(day, -1)}" aria-label="Día anterior">${ARR(0)}</button><h1>${nice(day)}<small>${day === today() ? 'Hoy' : day === add(today(), 1) ? 'Mañana' : day === add(today(), -1) ? 'Ayer' : day.slice(0, 4)}</small></h1>${day !== today() ? `<button class="ic" data-day="${today()}" aria-label="Volver a hoy"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5"/></svg></button>` : ''}<button class="ic" data-day="${add(day, 1)}" aria-label="Día siguiente">${ARR(1)}</button></div>`;
@@ -193,6 +218,10 @@
       return `<section class="hero next">${nx ? `<small>Próximo evento</small><h1 class="big">${esc(nx[0].title)}</h1><p>${cuando(...nx)}${nx[0].place ? `<br>${esc(nx[0].place)}` : ''}</p><span class="cd" ${nx[2] || !nx[0].start || tramo(nx[0], nx[1]).k > 1 ? '' : `data-soon="${esc(nx[0].id)}" data-d="${nx[1]}"`}>${falta(...nx)}</span>` : '<h1 class="big">Sin eventos pendientes</h1><p>Programa uno y aparecerá aquí con su cuenta regresiva.</p>'}</section>
         <section class="body reu"><input id="q" type="search" placeholder="Buscar evento, lugar o nota" aria-label="Buscar eventos" value="${esc(q)}"><div id="ml"></div><button class="add" style="margin-top:18px" data-new="meet">${PLUS}Programar evento</button></section>`;
     },
+    not() {
+      const L = notas();
+      return `<section class="hero next"><h1 class="big">Notas importantes</h1><p>${L.length ? `${L.length} nota${L.length > 1 ? 's' : ''} guardada${L.length > 1 ? 's' : ''}` : 'Aquí verás todo lo que anotes.'}</p></section><section class="body"><div class="muro"><button class="nt mas" data-nota="">${PLUS}<span>Nueva nota</span></button>${L.map(i => `<article class="pos" data-t="${tono(i)}">${notaBtn(i)}<footer><time>${i.date ? fecha(i.date) : ''}</time><button class="ic" data-quita="${esc(i.id)}" aria-label="Eliminar nota: ${esc(i.txt.slice(0, 40))}"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7M10.500 11v5M13.500 11v5"/></svg></button></footer></article>`).join('')}</div></section>`;
+    },
     aju() {
       const S = Object.values(db.items).filter(i => !i.del && i.rep && (!i.until || i.until >= today())).sort((a, b) => (a.ord ?? 1e15) - (b.ord ?? 1e15));
       return `<section class="hero next"><h1 class="big">Ajustes</h1></section><section class="body masa"><section class="card"><h2>Mi agenda en todos mis dispositivos</h2>${token && !bad ? `<p>Este dispositivo está conectado. Los cambios se guardan en tu repositorio privado de GitHub.</p><button class="btn" data-act="sync">Sincronizar ahora</button><button class="btn alt" data-act="off">Desconectar este dispositivo</button>` :
@@ -200,7 +229,7 @@
       <section class="card" style="--n:1"><h2>Lo que se repite</h2>${S.map(i => `<button class="rp" data-edit="${esc(i.id)}" data-d=""><b>${esc(i.title)}</b><small>${REP[i.rep]}${i.start ? ' · ' + h12(i.start) : ''}${i.until ? ' · hasta el ' + nice(i.until).replace(/^\S+ /, '') : ''}</small></button>`).join('') || '<p style="margin:0">Aún no hay tareas ni eventos repetidos.</p>'}</section>
       <section class="card" style="--n:1"><h2>Icono del título</h2><p>Elige el dibujo que acompaña a AGENDA JGG. También puedes cambiarlo tocando el título.</p><button class="btn alt" data-act="marca">Cambiar icono</button></section>
       <section class="card" style="--n:2"><h2>Copia de seguridad</h2><p>Guarda un archivo con toda tu agenda o recupera uno anterior.</p><button class="btn alt" data-act="exp">Descargar copia</button><button class="btn alt" data-act="imp">Recuperar copia</button><input id="fi" type="file" accept="application/json,.json" hidden></section>
-      <section class="card" style="--n:3"><h2>Sobre los evangelios</h2><p>Citas de 2027 comparadas con el Ordo Colombiano de la Conferencia Episcopal hasta el 27 de noviembre. Desde el 28 de noviembre siguen el leccionario común. Cuando hay dos citas unidas por «o», ambas son válidas.</p><p>El texto es de la Sagrada Biblia traducida por Félix Torres Amat, edición católica de 1836 de uso libre, tomada de Wikisource y con la ortografía actualizada.</p><a href="Calendario-Evangelios-2027-Colombia.pdf" target="_blank">Calendario 2027 en PDF para imprimir</a></section></section>`;
+      <section class="card" style="--n:3"><h2>Sobre los evangelios</h2><p>Citas de 2027 comparadas con el Ordo Colombiano de la Conferencia Episcopal hasta el 27 de noviembre. Desde el 28 de noviembre siguen el leccionario común. Cuando hay dos citas unidas por «o», ambas son válidas.</p><p>El texto es de la Sagrada Biblia traducida por Félix Torres Amat, edición católica de 1836 de uso libre, tomada de Wikisource y con la ortografía actualizada.</p><h2 style="margin-top:20px">Sobre la frase del día</h2><p>Son ${FRASES.length} frases del Tratado de la Verdadera Devoción a la Santísima Virgen, de san Luis María de Montfort, traducidas para esta app desde el original francés de uso libre. Pueden variar un poco frente a tu libro.</p><a href="Calendario-Evangelios-2027-Colombia.pdf" target="_blank">Calendario 2027 en PDF para imprimir</a></section></section>`;
     }
   };
   function meetList() {
@@ -286,8 +315,8 @@
     const CH = [['30 min', 30], ['1 hora', 60], ['2 horas', 120], ['1 día', 1440], ['3 días', 4320], ['1 semana', 10080]];
     const draw = () => {
       const M = i.t === 'meet', P = i.t === 'pend';
-      dlg.innerHTML = `<form><div class="sh"><h2>${old ? 'Editar' : M ? 'Programar evento' : P ? 'Nueva tarea pendiente' : 'Nueva tarea diaria'}</h2><button type="button" class="ic" data-x aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-      ${old ? '' : `<div class="seg"><button type="button" data-t="task" aria-pressed="${!M && !P}">Diaria</button><button type="button" data-t="pend" aria-pressed="${P}">Pendiente</button><button type="button" data-t="meet" aria-pressed="${M}">Evento</button></div>`}
+      dlg.innerHTML = `<form><div class="sh"><h2>${old ? 'Editar' : M ? 'Programar evento' : P ? 'Nueva tarea pendiente' : `Nueva tarea ${tareas(day)}`}</h2><button type="button" class="ic" data-x aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      ${old ? '' : `<div class="seg"><button type="button" data-t="task" aria-pressed="${!M && !P}">${day === today() ? 'De HOY' : 'Del día'}</button><button type="button" data-t="pend" aria-pressed="${P}">Pendiente</button><button type="button" data-t="meet" aria-pressed="${M}">Evento</button></div>`}
       <label>${M ? 'Nombre del evento' : 'Tarea'}<input name="title" required maxlength="140" autocomplete="off" value="${esc(i.title)}"></label>
       ${P ? '' : `${M ? `<label class="sw"><span>Todo el día</span><input name="all" type="checkbox" role="switch" ${all ? 'checked' : ''}></label><div class="pair"><label>Empieza<input name="date" type="date" required value="${i.date}"></label><label data-h>Hora de inicio<input name="start" type="time" required value="${i.start}"></label></div>` : `<label>${i.rep ? 'Empieza el' : 'Fecha'}<input name="date" type="date" required value="${i.date}"></label>`}<div class="chips">${[['Hoy', today()], ['Mañana', add(today(), 1)], ['Próximo lunes', add(today(), (8 - parse(today()).getDay()) % 7 || 7)]].map(c => `<button type="button" data-dt="${c[1]}" aria-pressed="${i.date === c[1]}">${c[0]}</button>`).join('')}</div>
       ${M ? `<div class="pair"><label>Termina<input name="to" type="date" required value="${i.to}"></label><label data-h>Hora de fin<input name="end" type="time" required value="${i.end}"></label></div><div class="chips" role="group" aria-label="Duración">${CH.map(c => `<button type="button" data-du="${c[1]}">${c[0]}</button>`).join('')}</div><label>Lugar o enlace<input name="place" maxlength="300" autocomplete="off" value="${esc(i.place)}"></label>` : `<label>Hora (opcional)<input name="start" type="time" value="${i.start || ''}"></label>`}
@@ -376,10 +405,9 @@
     finally { busy = false; if (again) { again = false; queue(); } }
   }
 
-  async function compartir() {
-    const text = plano(day);
+  async function compartir(text, ok) {
     if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-    try { await navigator.clipboard.writeText(text); toast('Evangelio copiado'); } catch { toast('No se pudo copiar en este navegador'); }
+    try { await navigator.clipboard.writeText(text); toast(ok); } catch { toast('No se pudo copiar en este navegador'); }
   }
 
   /* ---------- Eventos ---------- */
@@ -389,7 +417,8 @@
     else if (s.sel) { day = s.sel; render(); app.querySelector('.cell.sel')?.focus({ preventScroll: true }); }
     else if (s.ym) { const k = s.ym === today().slice(0, 7) ? today() : s.ym + '-01'; go('mes', k); }
     else if (s.fz) { fz = lim(fz + +s.fz, 4); if (fz < -1) fz = -1; localStorage.setItem('jgg.fz', fz); $('.hoja').style.setProperty('--fz', fz); app.querySelector('[data-fz="-1"]').disabled = fz <= -1; app.querySelector('[data-fz="1"]').disabled = fz >= 4; }
-    else if ('share' in s) compartir();
+    else if ('share' in s) compartir(plano(day), 'Evangelio copiado'); else if ('frase' in s) compartir(`«${frase(day)}»\n\nTratado de la Verdadera Devoción a María\nSan Luis María de Montfort`, 'Frase copiada');
+    else if ('nota' in s) editNota(s.nota); else if (s.quita) quitarNota(s.quita);
     else if (s.mon) { const f = parse(day.slice(0, 8) + '01'); f.setMonth(f.getMonth() + +s.mon); day = iso(f).slice(0, 7) === today().slice(0, 7) ? today() : iso(f); go('mes', day, +s.mon); }
     else if (s.pk) finish(s.pk, b); else if (s.sk) item(s.id, s.sk, s.d, b);
     else if (s.fold) { const c = !shut.delete(s.fold); if (c) shut.add(s.fold); localStorage.setItem('jgg.shut', JSON.stringify([...shut])); b.setAttribute('aria-expanded', !c); b.nextElementSibling.hidden = c; }
@@ -413,10 +442,10 @@
   $('#gear').onclick = () => go('aju'); $('#logo').onclick = elegirMarca;
   // Flechas del teclado en el computador
   addEventListener('keydown', e => { if (dlg.open || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input,select,textarea') || !/^Arrow(Left|Right)$/.test(e.key)) return; const n = e.key === 'ArrowLeft' ? -1 : 1; if (view === 'hoy' || view === 'eva') go(view, add(day, n)); else if (view === 'mes') app.querySelector(`[data-mon="${n}"]`).click(); });
-  $('#fab').onclick = () => edit(null, view === 'reu' ? 'meet' : 'task');
+  $('#fab').onclick = () => view === 'not' ? editNota('') : edit(null, view === 'reu' ? 'meet' : 'task');
   $('#sync').onclick = () => token && !bad ? sync() : go('aju');
   // Deslizar: la pantalla sigue el dedo y cambia de día o de mes.
-  let x0, y0, drag = 0; app.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; drag = e.touches.length > 1 || e.target.matches('input') || !['hoy', 'mes', 'eva'].includes(view) || e.target.closest('.ms') ? -1 : 0; }, { passive: true });
+  let x0, y0, drag = 0; app.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; drag = e.touches.length > 1 || e.target.matches('input') || !['hoy', 'mes', 'eva'].includes(view) || e.target.closest('.ms,.tira') ? -1 : 0; }, { passive: true });
   app.addEventListener('touchmove', e => { if (drag < 0) return; const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0; if (!drag) { if (Math.abs(dy) > 12) return drag = -1; if (Math.abs(dx) < 14) return; drag = 1; } if (!calm.matches) { app.style.transform = `translateX(${dx * .55}px)`; app.style.opacity = 1 - Math.min(.5, Math.abs(dx) / 500); T.x = Math.max(-150, Math.min(150, dx)); move(); } }, { passive: true });
   const drop = e => { const dx = (e.changedTouches[0]?.clientX ?? x0) - x0, tr = app.style.transform; app.style.transform = app.style.opacity = ''; T.x = 0; move(); if (drag !== 1) return; drag = 0;
     if (e.type === 'touchend' && Math.abs(dx) > 64) { const n = dx < 0 ? 1 : -1; if (view !== 'mes') go(view, add(day, n)); else app.querySelector(`[data-mon="${n}"]`).click(); } else if (tr) app.animate([{ transform: tr }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.3,1.5,.5,1)' }); };

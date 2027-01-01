@@ -11,3 +11,9 @@ t('eventos de varios días', () => { const V = { date: '2027-01-30', to: '2027-0
   const S = { date: '2027-01-08', to: '2027-01-10', rep: 'weekly', until: '2027-01-22', skip: { '2027-01-15': 1 } }, D = []; for (let d = '2027-01-01'; d < '2027-03-01'; d = C.add(d, 1)) if (C.occurs(S, d)) D.push(d.slice(5)); a.deepEqual(D, ['01-08', '01-09', '01-10', '01-22', '01-23', '01-24']); a.equal(C.startOf(S, '2027-01-24'), '2027-01-22'); });
 t('ics de varios días', () => { a.match(C.ics({ id: '1', title: 'A', date: '2027-01-30', to: '2027-02-01' }), /DTSTART;VALUE=DATE:20270130\r\nDTEND;VALUE=DATE:20270202/); a.match(C.ics({ id: '1', title: 'A', date: '2027-01-30', to: '2027-02-01', start: '09:00', end: '08:00' }), /DTSTART:20270130T090000\r\nDTEND:20270201T080000/); });
 t('limpieza: solo ítems diarios antiguos', () => { const d = { done: { 'a|2027-01-01|x': {}, 'a|2027-05-01|x': {}, 'a|2027-01-01': {}, 'p|x': {} } }; a.deepEqual(Object.keys(C.prune(d, '2027-04-01').done), ['a|2027-05-01|x', 'a|2027-01-01', 'p|x']); });
+
+t('frases del día: sin repetir y de un tamaño que cabe en la tarjeta', () => {
+  const F = require('./frases.js');
+  a.ok(F.length > 80); a.equal(new Set(F).size, F.length);
+  for (const f of F) { a.ok(f.length >= 20 && f.length <= 200, f); a.match(f, /[.?!]$/); a.doesNotMatch(f, /[«»<>]/); }
+});
