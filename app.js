@@ -28,7 +28,7 @@
   const persist = () => localStorage.setItem('jgg.data', JSON.stringify(db));
   const save = () => { try { persist(); } catch { toast('No hay espacio para guardar en este dispositivo'); } render(); queue(); };
   const put = it => { it.u = stamp(db.items[it.id]); db.items[it.id] = it; save(); };
-  let tt; const toast = m => { const t = $('#toast'); t.textContent = m; t.className = 'on'; clearTimeout(tt); tt = setTimeout(() => t.className = '', 2600); };
+  let tt; const toast = (m, undo) => { const t = $('#toast'); t.textContent = m; if (undo) { const b = document.createElement('button'); b.textContent = 'Deshacer'; b.onclick = () => { t.className = ''; undo(); }; t.append(b); } t.className = 'on'; clearTimeout(tt); tt = setTimeout(() => t.className = '', undo ? 6000 : 2600); };
 
   /* ---------- Vistas ---------- */
   const JEWEL = ['#ffc65c', '#fff3c4', '#ff9d6e', '#ffb627', '#f7a8bd'];
@@ -105,11 +105,15 @@
   const SHARE = '<svg viewBox="0 0 24 24"><path d="M12 15V4M8 7.5 12 4l4 3.5M6 12v6.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V12"/></svg>';
   const PLUS = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
   const taskNote = d => { const T = of(d, 'task'), n = T.filter(i => isDone(i, d)).length, s = d === today() ? streak() : 0; return !T.length ? '' : n === T.length ? (s > 1 ? `Racha de ${s} días` : 'Día completo') : `${n} de ${T.length}`; };
+  // Pendientes: no tienen fecha. Siguen en la lista hasta que se realizan (`fin` guarda cuándo).
+  const pend = () => Object.values(db.items).filter(i => i.t === 'pend' && !i.del && !i.fin).sort((a, b) => (a.ord || 0) - (b.ord || 0));
+  const pendRow = (i, n) => `<div class="row" style="--n:${n + 1}"><button class="ck" role="checkbox" aria-checked="false" aria-label="${esc(i.title)}: realizada" data-pk="${esc(i.id)}"><i>${CHECK}</i></button><button class="tx" data-edit="${esc(i.id)}" data-d=""><b>${esc(i.title)}</b>${i.notes ? `<small>${esc(i.notes)}</small>` : ''}</button></div>`;
+  const pendBox = () => { const L = pend(); return `<div class="sec"><h2>Tareas pendientes</h2><span id="pn">${L.length || ''}</span></div><div class="list">${L.map(pendRow).join('')}<button class="add" data-new="pend">${PLUS}Agregar pendiente</button></div>`; };
   function dayBody(d) {
     const T = of(d, 'task'), M = of(d, 'meet'), g = gospel(d);
     const add2 = `<button class="add" data-new="meet">${PLUS}Programar evento</button>`;
     return `${token && !bad ? '' : '<div class="link"><h2>Conecta tu agenda</h2><p>Hazlo una vez para ver aquí tus tareas y eventos guardados.</p><button class="btn" data-go="aju">Conectar</button></div>'}${g?.o ? `<p class="info">${esc(g.o.join(' · '))}</p>` : ''}${g?.x ? `<p class="info">${esc(g.x)}</p>` : ''}
-      <div class="cols ${M.length ? 'has' : ''}"><div class="c1"><div class="stick"><div class="sec"><h2>Tareas</h2><span id="tn">${taskNote(d)}</span></div>${T.length ? `<div class="path" style="--p:${pct(d)}"><i></i></div>` : ''}</div><div class="list">${T.map((i, n) => taskRow(i, d, n)).join('')}<button class="add" data-new="task">${PLUS}Agregar tarea</button></div></div>
+      <div class="cols ${M.length ? 'has' : ''}"><div class="c1"><div><div class="stick"><div class="sec"><h2>Tareas diarias</h2><span id="tn">${taskNote(d)}</span></div>${T.length ? `<div class="path" style="--p:${pct(d)}"><i></i></div>` : ''}</div><div class="list">${T.map((i, n) => taskRow(i, d, n)).join('')}<button class="add" data-new="task">${PLUS}Agregar tarea diaria</button></div></div><div class="pend">${pendBox()}</div></div>
       <div class="c2"><div class="sec"><h2>Eventos</h2><span>${M.length || ''}</span></div><div class="list">${M.map((i, n) => meetRow(i, d, n)).join('')}${add2}</div></div></div>`;
   }
   const dayNav = () => `<div class="dn"><button class="ic" data-day="${add(day, -1)}" aria-label="Día anterior">${ARR(0)}</button><h1>${nice(day)}<small>${day === today() ? 'Hoy' : day === add(today(), 1) ? 'Mañana' : day === add(today(), -1) ? 'Ayer' : day.slice(0, 4)}</small></h1>${day !== today() ? `<button class="ic" data-day="${today()}" aria-label="Volver a hoy"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5"/></svg></button>` : ''}<button class="ic" data-day="${add(day, 1)}" aria-label="Día siguiente">${ARR(1)}</button></div>`;
@@ -192,6 +196,15 @@
     if (!v || calm.matches) return rise();
     fly(btn, () => { rise(); if (p === 100) { const s = $('.sun'); setTimeout(() => burst(visible(s) ? s : $('.path i'), 34), 500); toast('¡Día completo!'); } });
   }
+  // Al realizar una pendiente, se va de la lista. Se puede deshacer.
+  function finish(id, btn) {
+    const it = db.items[id]; if (!it || it.fin) return; db.items[id] = { ...it, fin: today(), u: stamp(it) };
+    try { persist(); } catch { toast('No hay espacio para guardar en este dispositivo'); } queue();
+    const r = btn.closest('.row'), h = r.offsetHeight, end = () => { r.remove(); const p = $('#pn'); if (p) p.textContent = pend().length || ''; };
+    btn.setAttribute('aria-checked', true); r.classList.add('done'); btn.classList.add('hit'); navigator.userActivation?.hasBeenActive && navigator.vibrate?.(14); burst(btn, 9, '#ffc65c');
+    toast('Pendiente realizada', () => { const { fin, ...o } = db.items[id]; put(o); });
+    if (calm.matches) end(); else { r.style.overflow = 'hidden'; r.style.minHeight = 0; r.animate([{ height: h + 'px', opacity: 1, transform: 'none' }, { height: h + 'px', opacity: 0, transform: 'translateX(50px)', offset: .6 }, { height: 0, opacity: 0, transform: 'translateX(50px)' }], { duration: 520, delay: 380, easing: 'ease-in-out', fill: 'forwards' }); setTimeout(end, 900); }
+  }
   const visible = e => e.getBoundingClientRect().bottom > 30;
   // Una luz va de la tarea al sol.
   function fly(btn, end) {
@@ -207,18 +220,18 @@
 
   /* ---------- Formulario ---------- */
   function edit(id, t, d) {
-    const old = id && db.items[id], i = old ? { ...old } : { t, date: day, title: '', rep: '', start: t === 'meet' ? '09:00' : '', end: t === 'meet' ? '10:00' : '' };
+    const old = id && db.items[id], i = old ? { ...old } : { t, date: day, title: '', rep: t === 'task' ? 'daily' : '', start: t === 'meet' ? '09:00' : '', end: t === 'meet' ? '10:00' : '' };
     i.to ||= i.date; let all = i.t === 'meet' && !!old && !i.start; if (all) { i.start = '09:00'; i.end = '10:00'; }
     const largo = () => all ? (diff(i.date, i.to) + 1) * 1440 : diff(i.date, i.to) * 1440 + mins(i.end) - mins(i.start);
     const CH = [['30 min', 30], ['1 hora', 60], ['2 horas', 120], ['1 día', 1440], ['3 días', 4320], ['1 semana', 10080]];
     const draw = () => {
-      const M = i.t === 'meet';
-      dlg.innerHTML = `<form><div class="sh"><h2>${old ? 'Editar' : M ? 'Programar evento' : 'Nueva tarea'}</h2><button type="button" class="ic" data-x aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-      ${old ? '' : `<div class="seg"><button type="button" data-t="task" aria-pressed="${!M}">Tarea</button><button type="button" data-t="meet" aria-pressed="${M}">Evento</button></div>`}
+      const M = i.t === 'meet', P = i.t === 'pend';
+      dlg.innerHTML = `<form><div class="sh"><h2>${old ? 'Editar' : M ? 'Programar evento' : P ? 'Nueva tarea pendiente' : 'Nueva tarea diaria'}</h2><button type="button" class="ic" data-x aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      ${old ? '' : `<div class="seg"><button type="button" data-t="task" aria-pressed="${!M && !P}">Diaria</button><button type="button" data-t="pend" aria-pressed="${P}">Pendiente</button><button type="button" data-t="meet" aria-pressed="${M}">Evento</button></div>`}
       <label>${M ? 'Nombre del evento' : 'Tarea'}<input name="title" required maxlength="140" autocomplete="off" value="${esc(i.title)}"></label>
-      ${M ? `<label class="sw"><span>Todo el día</span><input name="all" type="checkbox" role="switch" ${all ? 'checked' : ''}></label><div class="pair"><label>Empieza<input name="date" type="date" required value="${i.date}"></label><label data-h>Hora de inicio<input name="start" type="time" required value="${i.start}"></label></div>` : `<label>${i.rep ? 'Empieza el' : 'Fecha'}<input name="date" type="date" required value="${i.date}"></label>`}<div class="chips">${[['Hoy', today()], ['Mañana', add(today(), 1)], ['Próximo lunes', add(today(), (8 - parse(today()).getDay()) % 7 || 7)]].map(c => `<button type="button" data-dt="${c[1]}" aria-pressed="${i.date === c[1]}">${c[0]}</button>`).join('')}</div>
+      ${P ? '' : `${M ? `<label class="sw"><span>Todo el día</span><input name="all" type="checkbox" role="switch" ${all ? 'checked' : ''}></label><div class="pair"><label>Empieza<input name="date" type="date" required value="${i.date}"></label><label data-h>Hora de inicio<input name="start" type="time" required value="${i.start}"></label></div>` : `<label>${i.rep ? 'Empieza el' : 'Fecha'}<input name="date" type="date" required value="${i.date}"></label>`}<div class="chips">${[['Hoy', today()], ['Mañana', add(today(), 1)], ['Próximo lunes', add(today(), (8 - parse(today()).getDay()) % 7 || 7)]].map(c => `<button type="button" data-dt="${c[1]}" aria-pressed="${i.date === c[1]}">${c[0]}</button>`).join('')}</div>
       ${M ? `<div class="pair"><label>Termina<input name="to" type="date" required value="${i.to}"></label><label data-h>Hora de fin<input name="end" type="time" required value="${i.end}"></label></div><div class="chips" role="group" aria-label="Duración">${CH.map(c => `<button type="button" data-du="${c[1]}">${c[0]}</button>`).join('')}</div><label>Lugar o enlace<input name="place" maxlength="300" autocomplete="off" value="${esc(i.place)}"></label>` : `<label>Hora (opcional)<input name="start" type="time" value="${i.start || ''}"></label>`}
-      <div class="pair"><label>Repetir<select name="rep">${Object.entries(REP).map(([k, v]) => `<option value="${k}" ${k === (i.rep || '') ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label ${i.rep ? '' : 'hidden'} id="ul">Hasta (opcional)<input name="until" type="date" value="${i.until || ''}"></label></div>
+      <div class="pair"><label>Repetir<select name="rep">${Object.entries(REP).map(([k, v]) => `<option value="${k}" ${k === (i.rep || '') ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label ${i.rep ? '' : 'hidden'} id="ul">Hasta (opcional)<input name="until" type="date" value="${i.until || ''}"></label></div>`}
       <label>Notas<textarea name="notes" maxlength="2000">${esc(i.notes)}</textarea></label><p class="warn" id="w" role="alert"></p>
       <button class="btn">Guardar</button>${old && M ? '<button type="button" class="btn alt" data-ics>Añadir al calendario del celular</button>' : ''}
       ${old && old.rep && d ? `<button type="button" class="btn del" data-skip>${span(old) ? 'Quitar solo esta fecha' : 'Quitar solo este día'}</button>` : ''}${old ? `<button type="button" class="btn del" data-del>${old.rep ? 'Eliminar todas las repeticiones' : 'Eliminar'}</button>` : ''}</form>`;
@@ -229,7 +242,7 @@
         const p = M && i.date && i.to && i.start && i.end ? { d: diff(i.date, i.to), n: largo() } : null; read(); const k = e?.target?.name;
         if (p && k === 'date' && i.date) { i.to = add(i.date, Math.max(0, p.d)); f.to.value = i.to; }
         if (p && k === 'start' && i.start && !all && p.n > 0) fin(p.n);
-        f.querySelectorAll('[data-dt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dt === i.date)); $('#ul').hidden = !i.rep; const w = $('#w'); w.textContent = ''; if (!M) return;
+        f.querySelectorAll('[data-dt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dt === i.date)); if (!P) $('#ul').hidden = !i.rep; const w = $('#w'); w.textContent = ''; if (!M) return;
         f.querySelectorAll('[data-h]').forEach(l => { l.hidden = all; l.querySelector('input').disabled = all; l.parentNode.classList.toggle('solo', all); }); f.to.min = i.date;
         if (!i.date || !i.to || (!all && !(i.start && i.end))) return;
         const L = largo(); f.querySelectorAll('[data-du]').forEach(b => b.setAttribute('aria-pressed', L === +b.dataset.du && all === +b.dataset.du >= 1440));
@@ -246,15 +259,16 @@
         if (all && M) i.start = i.end = ''; if (N === 1) delete i.to;
         if (i.until && i.until < i.date) return w.textContent = 'La fecha final debe ser posterior al inicio.';
         for (const k of ['until', 'place', 'notes', 'start', 'end', 'rep']) if (!i[k]) delete i[k];
-        if (!old) { i.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); i.ord = Date.now(); if (view !== 'reu') day = i.date; }
-        dlg.close(); put(i); toast(old ? 'Cambios guardados' : M ? 'Evento programado' : 'Tarea agregada');
+        if (P) for (const k of ['date', 'rep', 'start', 'end', 'until', 'place']) delete i[k];
+        if (!old) { i.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); i.ord = Date.now(); if (view !== 'reu' && !P) day = i.date; }
+        dlg.close(); put(i); toast(old ? 'Cambios guardados' : M ? 'Evento programado' : P ? 'Pendiente agregada' : 'Tarea agregada');
       };
       f.onclick = e => {
         const b = e.target.closest('button'); if (!b) return;
         if ('x' in b.dataset) dlg.close();
         if (b.dataset.dt) { f.date.value = b.dataset.dt; check({ target: f.date }); }
         if (b.dataset.du) { const n = +b.dataset.du; read(); i.date ||= day; f.date.value = i.date; i.start ||= '09:00'; f.start.value = i.start; f.all.checked = all = n >= 1440; if (all) { i.to = add(i.date, n / 1440 - 1); f.to.value = i.to; if (!i.end) f.end.value = i.end = '10:00'; } else fin(n); check(); }
-        if (b.dataset.t && b.dataset.t !== i.t) { read(); i.t = b.dataset.t; if (i.t === 'meet') { i.start ||= '09:00'; i.end = ''; i.to = i.date; all = false; const e = Math.min(1439, mins(i.start) + 60); i.end = `${String(Math.floor(e / 60)).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`; } else { i.start = i.end = ''; i.to = i.date; all = false; delete i.place; } draw(); }
+        if (b.dataset.t && b.dataset.t !== i.t) { read(); i.t = b.dataset.t; if (i.t === 'meet') { i.start ||= '09:00'; i.end = ''; i.to = i.date; all = false; const e = Math.min(1439, mins(i.start) + 60); i.end = `${String(Math.floor(e / 60)).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`; } else { i.start = i.end = ''; i.to = i.date; all = false; delete i.place; } i.rep = i.t === 'task' ? 'daily' : ''; i.until = ''; draw(); }
         if ('ics' in b.dataset) file(ics(old), 'evento.ics', 'text/calendar');
         if ('skip' in b.dataset) { dlg.close(); put({ ...old, skip: { ...old.skip, [startOf(old, d) || d]: 1 } }); toast(old.t === 'meet' ? 'Evento quitado solo de esta fecha' : 'Quitada solo de este día'); }
         if ('del' in b.dataset) { if (b.dataset.sure) { dlg.close(); put({ id: old.id, t: old.t, title: old.title, date: old.date, del: true }); toast(old.t === 'meet' ? 'Evento eliminado' : 'Eliminada'); } else { b.dataset.sure = 1; b.textContent = 'Toca otra vez para eliminar'; } }
@@ -308,6 +322,7 @@
     else if (s.fz) { fz = lim(fz + +s.fz, 4); if (fz < -1) fz = -1; localStorage.setItem('jgg.fz', fz); $('.hoja').style.setProperty('--fz', fz); app.querySelector('[data-fz="-1"]').disabled = fz <= -1; app.querySelector('[data-fz="1"]').disabled = fz >= 4; }
     else if ('share' in s) compartir();
     else if (s.mon) { const f = parse(day.slice(0, 8) + '01'); f.setMonth(f.getMonth() + +s.mon); day = iso(f).slice(0, 7) === today().slice(0, 7) ? today() : iso(f); go('mes', day, +s.mon); }
+    else if (s.pk) finish(s.pk, b);
     else if (s.ck) tick(s.ck, s.d, b);
     else if (s.edit) edit(s.edit, null, s.d); else if (s.new) edit(null, s.new); else if (s.go) go(s.go);
     else if (s.act === 'sync') sync(); else if (s.act === 'exp') file(JSON.stringify(db, null, 1), `agenda-jgg-${today()}.json`, 'application/json');
