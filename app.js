@@ -229,7 +229,7 @@
       const S = Object.values(db.items).filter(i => !i.del && i.rep && (!i.until || i.until >= today())).sort((a, b) => (a.ord ?? 1e15) - (b.ord ?? 1e15));
       return `<section class="hero next"><h1 class="big">Ajustes</h1></section><section class="body masa"><section class="card"><h2>Mi agenda en todos mis dispositivos</h2>${token && !bad ? `<p>Este dispositivo está conectado. Los cambios se guardan en tu repositorio privado de GitHub.</p><button class="btn" data-act="sync">Sincronizar ahora</button><button class="btn alt" data-act="off">Desconectar este dispositivo</button>` :
         `<p>${bad ? 'La clave guardada venció o no tiene permiso. Pega una nueva; tu agenda sigue en este dispositivo. ' : ''}Conecta este dispositivo una sola vez para ver tus tareas y eventos desde cualquier lugar.</p><ol><li>Abre <a target="_blank" rel="noopener" href="https://github.com/settings/personal-access-tokens/new?name=Agenda+JGG&amp;description=Clave+de+AGENDA+JGG&amp;target_name=JGG-IA&amp;expires_in=365&amp;contents=write">crear mi clave en GitHub</a>. El nombre, la duración y el permiso ya vienen puestos.</li><li>En «Repository access» elige «Only select repositories» y marca <b>agenda-jgg-datos</b>.</li><li>Toca «Generate token», copia la clave y pégala aquí.</li></ol><form id="tk"><label>Clave de GitHub<input name="t" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="github_pat_…"></label><button class="btn">Conectar</button></form><p style="margin:12px 0 0">La clave queda solo en este dispositivo. No la uses en equipos compartidos.</p>`}</section>
-      <section class="card" style="--n:1"><h2>Lo que se repite</h2>${S.map(i => `<button class="rp" data-edit="${esc(i.id)}" data-d=""><b>${esc(i.title)}</b><small>${REP[i.rep]}${i.start ? ' · ' + h12(i.start) : ''}${i.until ? ' · hasta el ' + nice(i.until).replace(/^\S+ /, '') : ''}</small></button>`).join('') || '<p style="margin:0">Aún no hay tareas ni eventos repetidos.</p>'}</section>
+      ${avisoCard()}<section class="card" style="--n:1"><h2>Lo que se repite</h2>${S.map(i => `<button class="rp" data-edit="${esc(i.id)}" data-d=""><b>${esc(i.title)}</b><small>${REP[i.rep]}${i.start ? ' · ' + h12(i.start) : ''}${i.until ? ' · hasta el ' + nice(i.until).replace(/^\S+ /, '') : ''}</small></button>`).join('') || '<p style="margin:0">Aún no hay tareas ni eventos repetidos.</p>'}</section>
       <section class="card" style="--n:1"><h2>Icono del título</h2><p>Elige el dibujo que acompaña a AGENDA JGG. También puedes cambiarlo tocando el título.</p><button class="btn alt" data-act="marca">Cambiar icono</button></section>
       <section class="card" style="--n:2"><h2>Copia de seguridad</h2><p>Guarda un archivo con toda tu agenda o recupera uno anterior.</p><button class="btn alt" data-act="exp">Descargar copia</button><button class="btn alt" data-act="imp">Recuperar copia</button><input id="fi" type="file" accept="application/json,.json" hidden></section>
       <section class="card" style="--n:3"><h2>Sobre los evangelios</h2><p>Citas de 2027 comparadas con el Ordo Colombiano de la Conferencia Episcopal hasta el 27 de noviembre. Desde el 28 de noviembre siguen el leccionario común. Cuando hay dos citas unidas por «o», ambas son válidas.</p><p>El texto es de la Sagrada Biblia traducida por Félix Torres Amat, edición católica de 1836 de uso libre, tomada de Wikisource y con la ortografía actualizada.</p><h2 style="margin-top:20px">Sobre la frase del día</h2><p>Son ${FRASES.length} frases del Tratado de la Verdadera Devoción a la Santísima Virgen, de san Luis María de Montfort, traducidas para esta app desde el original francés de uso libre. Pueden variar un poco frente a tu libro.</p><a href="Calendario-Evangelios-2027-Colombia.pdf" target="_blank">Calendario 2027 en PDF para imprimir</a></section></section>`;
@@ -408,6 +408,30 @@
     finally { busy = false; if (again) { again = false; queue(); } }
   }
 
+  /* ---------- Notificaciones: cada dispositivo guarda su suscripción en la agenda ---------- */
+  const puede = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const pid = () => localStorage.getItem('jgg.push'), activas = () => !!pid() && puede() && Notification.permission === 'granted';
+  const llave = () => Uint8Array.from(atob(Core.VAPID.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  async function suscribir(id) {
+    await navigator.serviceWorker.register('sw.js'); const r = await navigator.serviceWorker.ready;
+    const s = await r.pushManager.getSubscription() || await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: llave() }), { endpoint, keys } = s.toJSON(), o = db.items[id];
+    localStorage.setItem('jgg.push', id);
+    if (!o || o.del || o.sub?.endpoint !== endpoint || o.sub.keys.auth !== keys.auth) put({ id, t: 'push', sub: { endpoint, keys }, date: today() });
+    return r;
+  }
+  async function activar(b) {
+    b.disabled = true; b.textContent = 'Activando…';
+    try {
+      if (await Notification.requestPermission() !== 'granted') { toast('El permiso de notificaciones no se concedió'); return; }
+      const r = await suscribir(pid() || 'push-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7));
+      if (await sync() !== true) { toast('Activadas aquí. Falta guardar: revisa tu internet'); return; }
+      toast('Notificaciones activadas');
+      r.showNotification('Notificaciones activadas', { body: 'Te avisaré 2 días y 1 día antes de cada evento.', tag: 'activadas', icon: 'icon-192-r.png', lang: 'es' }).catch(() => {});
+    } catch { toast('No se pudieron activar. Intenta de nuevo.'); } finally { render(); }
+  }
+  async function anular() { const id = pid(); localStorage.removeItem('jgg.push'); try { const r = await navigator.serviceWorker.getRegistration(), s = await r?.pushManager.getSubscription(); await s?.unsubscribe(); } catch {} return id; }
+  const avisoCard = () => `<section class="card" style="--n:1"><h2>Notificaciones de eventos</h2>${!puede() ? '<p style="margin:0">En iPhone, abre la agenda desde su icono en la pantalla de inicio (iOS 16.4 o más reciente) y vuelve a Ajustes. Este navegador no permite activarlas.</p>' : Notification.permission === 'denied' ? '<p style="margin:0">Están bloqueadas en este dispositivo. Permite las notificaciones de AGENDA JGG en los ajustes del celular o del navegador y vuelve aquí.</p>' : !token || bad ? '<p style="margin:0">Primero conecta este dispositivo. Después podrás activarlas aquí.</p>' : activas() ? '<p>Activadas en este dispositivo. Cada mañana se revisan tus eventos y te llega un aviso 2 días y 1 día antes, aunque la app esté cerrada.</p><button class="btn alt" data-act="nopush">Desactivar en este dispositivo</button>' : '<p>Recibe un aviso 2 días y 1 día antes de cada evento, aunque la app esté cerrada.</p><button class="btn" data-act="push">Activar notificaciones</button>'}</section>`;
+
   async function compartir(text, ok) {
     if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(text); toast(ok); } catch { toast('No se pudo copiar en este navegador'); }
@@ -428,8 +452,9 @@
     else if (s.ck) tick(s.ck, s.d, b);
     else if (s.edit) edit(s.edit, null, s.d); else if (s.new) edit(null, s.new); else if (s.act === 'marca') elegirMarca(); else if (s.go) go(s.go);
     else if (s.act === 'sync') sync(); else if (s.act === 'exp') file(JSON.stringify(db, null, 1), `agenda-jgg-${today()}.json`, 'application/json');
+    else if (s.act === 'push') activar(b); else if (s.act === 'nopush') anular().then(id => { put({ id, t: 'push', del: true }); toast('Notificaciones desactivadas'); });
     else if (s.act === 'imp') $('#fi').click();
-    else if (s.act === 'off') { if (s.sure) { token = ''; localStorage.removeItem('jgg.token'); db = empty(); localStorage.removeItem('jgg.data'); status('', 'Conectar'); render(); toast('Dispositivo desconectado'); } else { s.sure = 1; b.textContent = 'Toca otra vez: se borra la agenda de este dispositivo'; } }
+    else if (s.act === 'off') { if (s.sure) { anular(); token = ''; localStorage.removeItem('jgg.token'); db = empty(); localStorage.removeItem('jgg.data'); status('', 'Conectar'); render(); toast('Dispositivo desconectado'); } else { s.sure = 1; b.textContent = 'Toca otra vez: se borra la agenda de este dispositivo'; } }
   });
   app.addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value; meetList(); } });
   app.addEventListener('change', async e => {
@@ -457,5 +482,5 @@
   setInterval(() => document.querySelectorAll('[data-soon]').forEach(e => { const i = db.items[e.dataset.soon]; if (i) e.textContent = soon(i, e.dataset.d); }), 20000);
   let last = today(); document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (today() !== last) { if (day === last) day = today(); last = today(); if (!dlg.open) render(); } sync(); });
   addEventListener('online', sync); setInterval(() => { if (!document.hidden && token && !dlg.open) sync(); }, 90000);
-  go('hoy'); sync(); if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+  go('hoy'); sync().then(r => { if (r === true && activas()) suscribir(pid()).catch(() => {}); }); if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 })();

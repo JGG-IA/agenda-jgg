@@ -76,6 +76,8 @@
     L.push('END:VEVENT', 'END:VCALENDAR');
     return L.join('\r\n') + '\r\n';
   }
-  const api = { iso, parse, add, diff, span, startOf, occurs, avisos, empty, merge, prune, same, refQuery, refLong, ics };
+  // Llave pública de las notificaciones. La privada es un secreto del repositorio de datos.
+  const VAPID = 'BK4-xMJ_KLo0CpcYSoJVFGbmME5mgr5LqfpNH3bp2EyVzoM5wsXEIPz7f29-aCQBXeOpH1UbTLETdNLtq2f8z0I';
+  const api = { VAPID, iso, parse, add, diff, span, startOf, occurs, avisos, empty, merge, prune, same, refQuery, refLong, ics };
   if (typeof module !== 'undefined') module.exports = api; else g.Core = api;
 })(typeof window !== 'undefined' ? window : globalThis);
