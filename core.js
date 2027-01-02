@@ -27,6 +27,15 @@
     if (it.rep === 'yearly') return d.getDate() === s.getDate() && d.getMonth() === s.getMonth();
     return false;
   }
+  // Eventos que empiezan dentro de 1 o 2 días. Los que se repiten a diario no avisan: avisarían siempre.
+  function avisos(db, hoy) {
+    const out = [];
+    for (const n of [1, 2]) {
+      const d = add(hoy, n);
+      for (const it of Object.values(db.items)) if (it.t === 'meet' && it.rep !== 'daily' && it.rep !== 'weekdays' && starts(it, d) && !(db.done[it.id + '|' + d] || {}).v) out.push({ it, d, n });
+    }
+    return out.sort((a, b) => a.n - b.n || (a.it.start || '').localeCompare(b.it.start || '') || a.it.title.localeCompare(b.it.title));
+  }
   const empty = () => ({ v: 1, items: {}, done: {} });
   // Gana el cambio más reciente de cada elemento, así dos dispositivos no se pisan.
   function merge(a, b) {
@@ -62,9 +71,11 @@
     for (const d of Object.keys(it.skip || {})) L.push(it.start ? 'EXDATE:' + dt(d, it.start) : 'EXDATE;VALUE=DATE:' + d.replace(/-/g, ''));
     if (it.place) L.push('LOCATION:' + e(it.place));
     if (it.notes) L.push('DESCRIPTION:' + e(it.notes));
-    L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + e(it.title), 'TRIGGER:-PT15M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR');
+    // Alarmas 2 días y 1 día antes; si el evento es de todo el día, suenan a las 8 a. m.
+    for (const x of it.start ? ['-P2D', '-P1D', '-PT15M'] : ['-PT40H', '-PT16H']) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + e(it.title), 'TRIGGER:' + x, 'END:VALARM');
+    L.push('END:VEVENT', 'END:VCALENDAR');
     return L.join('\r\n') + '\r\n';
   }
-  const api = { iso, parse, add, diff, span, startOf, occurs, empty, merge, prune, same, refQuery, refLong, ics };
+  const api = { iso, parse, add, diff, span, startOf, occurs, avisos, empty, merge, prune, same, refQuery, refLong, ics };
   if (typeof module !== 'undefined') module.exports = api; else g.Core = api;
 })(typeof window !== 'undefined' ? window : globalThis);

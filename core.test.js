@@ -17,3 +17,12 @@ t('frases del día: sin repetir y de un tamaño que cabe en la tarjeta', () => {
   a.ok(F.length > 80); a.equal(new Set(F).size, F.length);
   for (const f of F) { a.ok(f.length >= 20 && f.length <= 200, f); a.match(f, /[.?!]$/); a.doesNotMatch(f, /[«»<>]/); }
 });
+
+t('avisos: 2 días y 1 día antes del comienzo', () => {
+  const H = '2027-01-30', I = L => ({ items: Object.fromEntries(L.map((x, n) => [n, { id: '' + n, t: 'meet', title: 'E' + n, ...x }])), done: {} }), ids = (x, h = H) => C.avisos(x, h).map(r => r.it.id + ':' + r.n);
+  const X = I([{ date: '2027-02-01' }, { date: '2027-01-31' }, { date: H }, { date: '2027-02-02' }, { date: '2027-01-29', to: '2027-02-05' }, { date: '2027-01-01', rep: 'daily' }, { date: '2027-01-24', rep: 'weekly' }, { date: '2027-01-31', del: true }, { date: '2027-01-31', t: 'task' }, { date: '2027-01-24', rep: 'weekly', skip: { '2027-01-31': 1 } }]);
+  a.deepEqual(ids(X), ['1:1', '6:1', '0:2']); a.deepEqual(ids(X, '2027-01-31'), ['0:1', '3:2']);
+  X.done['1|2027-01-31'] = { v: true }; a.deepEqual(ids(X), ['6:1', '0:2']);
+  a.deepEqual(C.ics({ id: '1', title: 'A', date: H, start: '09:00', end: '10:00' }).match(/TRIGGER:.*/g).map(s => s.trim()), ['TRIGGER:-P2D', 'TRIGGER:-P1D', 'TRIGGER:-PT15M']);
+  a.deepEqual(C.ics({ id: '1', title: 'A', date: H }).match(/TRIGGER:.*/g).map(s => s.trim()), ['TRIGGER:-PT40H', 'TRIGGER:-PT16H']);
+});

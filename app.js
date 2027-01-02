@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const { iso, parse, add, diff, span, startOf, occurs, empty, merge, prune, same, refQuery, refLong, ics } = Core;
+  const { iso, parse, add, diff, span, startOf, occurs, avisos, empty, merge, prune, same, refQuery, refLong, ics } = Core;
   const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const REPO = 'JGG-IA/agenda-jgg-datos', FILE = 'datos.json';
@@ -170,11 +170,14 @@
   // Se elimina de una vez, pero por unos segundos se puede deshacer.
   function quitarNota(id) { const o = db.items[id]; if (!o || o.del) return; put({ id, t: 'nota', del: true }); toast('Nota eliminada', () => put({ ...o })); }
   const tareas = d => d === today() ? 'de HOY' : 'del día';
+  // Avisos de eventos que empiezan mañana o pasado mañana. Solo salen al ver la fecha de hoy.
+  const BELL = '<svg viewBox="0 0 24 24"><path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4"/></svg>';
+  const avisoBox = d => { const L = d === today() ? avisos(db, d) : []; return L.length ? `<section class="avs" aria-label="Eventos que se acercan">${L.map(({ it, d, n }) => `<button class="avi ${n === 1 ? 'ya' : ''}" data-edit="${esc(it.id)}" data-d="${d}">${BELL}<span><b>${n === 1 ? 'Mañana' : 'En 2 días'}: ${esc(it.title)}</b><small>${esc([nice(d), it.start ? h12(it.start) : 'todo el día', it.place].filter(Boolean).join(' · '))}</small></span></button>`).join('')}</section>` : ''; };
   function dayBody(d) {
     const T = of(d, 'task'), M = of(d, 'meet'), g = gospel(d);
     const add2 = `<button class="add" data-new="meet">${PLUS}Programar evento</button>`;
     return `${token && !bad ? '' : '<div class="link"><h2>Conecta tu agenda</h2><p>Hazlo una vez para ver aquí tus tareas y eventos guardados.</p><button class="btn" data-go="aju">Conectar</button></div>'}${g?.o ? `<p class="info">${esc(g.o.join(' · '))}</p>` : ''}${g?.x ? `<p class="info">${esc(g.x)}</p>` : ''}
-      ${fraseBox(d)}<div class="cols ${M.length ? 'has' : ''}"><div class="c1"><div class="cua"><div class="stick"><div class="sec"><h2>Tareas ${tareas(d)}</h2><span id="tn">${taskNote(d)}</span></div>${T.length ? `<div class="path" style="--p:${pct(d)}"><i></i></div>` : ''}</div><div class="list">${T.map((i, n) => taskRow(i, d, n)).join('')}<button class="add" data-new="task">${PLUS}Agregar tarea ${tareas(d)}</button></div></div><div class="cua pend">${pendBox()}</div></div>
+      ${avisoBox(d)}${fraseBox(d)}<div class="cols ${M.length ? 'has' : ''}"><div class="c1"><div class="cua"><div class="stick"><div class="sec"><h2>Tareas ${tareas(d)}</h2><span id="tn">${taskNote(d)}</span></div>${T.length ? `<div class="path" style="--p:${pct(d)}"><i></i></div>` : ''}</div><div class="list">${T.map((i, n) => taskRow(i, d, n)).join('')}<button class="add" data-new="task">${PLUS}Agregar tarea ${tareas(d)}</button></div></div><div class="cua pend">${pendBox()}</div></div>
       <div class="c2"><div class="sec"><h2>Eventos</h2><span>${M.length || ''}</span></div><div class="list">${M.map((i, n) => meetRow(i, d, n)).join('')}${add2}</div>${notasBox()}</div></div>`;
   }
   const dayNav = () => `<div class="dn"><button class="ic" data-day="${add(day, -1)}" aria-label="Día anterior">${ARR(0)}</button><h1>${nice(day)}<small>${day === today() ? 'Hoy' : day === add(today(), 1) ? 'Mañana' : day === add(today(), -1) ? 'Ayer' : day.slice(0, 4)}</small></h1>${day !== today() ? `<button class="ic" data-day="${today()}" aria-label="Volver a hoy"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5"/></svg></button>` : ''}<button class="ic" data-day="${add(day, 1)}" aria-label="Día siguiente">${ARR(1)}</button></div>`;
